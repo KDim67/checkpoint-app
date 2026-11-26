@@ -57,8 +57,8 @@ const STEPS: Step[] = [
 ]
 
 const KEYS: { combo: string; name: string; why: string; icon: React.ReactNode }[] = [
-  { combo: 'Ctrl + Shift + Space', name: 'Quick capture', why: 'Jot a task without leaving what you are doing.', icon: <Zap size={15} /> },
-  { combo: 'Ctrl + Shift + V', name: 'Clipboard history', why: 'Everything you have copied, searchable.', icon: <ClipboardList size={15} /> }
+  { combo: 'Ctrl + Alt + K', name: 'Quick capture', why: 'Jot a task without leaving what you are doing.', icon: <Zap size={15} /> },
+  { combo: 'Ctrl + Alt + V', name: 'Clipboard history', why: 'Everything you have copied, searchable.', icon: <ClipboardList size={15} /> }
 ]
 
 /** matches the binding in App.tsx */

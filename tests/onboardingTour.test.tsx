@@ -75,4 +75,18 @@ describe('OnboardingTour', () => {
 
     expect(screen.getByText('What are you working on?')).toBeTruthy()
   })
+
+  it('shows the updated global shortcut defaults on the final keys step', () => {
+    render(<OnboardingTour onCreateWorkspace={vi.fn()} onClose={vi.fn()} />)
+
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /Show me around/i })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /Skip this/i })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /Not now/i })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /^Next$/i })) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: /^Next$/i })) })
+
+    expect(screen.getByRole('heading', { name: 'Two more worth knowing' })).toBeTruthy()
+    expect(screen.getByText('Ctrl + Alt + K')).toBeTruthy()
+    expect(screen.getByText('Ctrl + Alt + V')).toBeTruthy()
+  })
 })
