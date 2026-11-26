@@ -17,6 +17,22 @@ import { useRemotePresence } from './useRemotePresence'
 import { peerPresenceColor, type PeerLiveMoveMessage } from '../../../../shared/collabProtocol'
 import type { WallViewState } from './useWallView'
 
+export function isWallOverlayWheelTarget(target: EventTarget | null, boundary: HTMLElement | null): boolean {
+  if (!(target instanceof Element)) return false
+  if (target.closest('[data-wall-ui], [data-wall-popover], [data-wall-link], [data-wall-following-banner]')) {
+    return true
+  }
+  let el: Element | null = target
+  while (el && el !== boundary) {
+    if (el instanceof HTMLElement && el.scrollHeight > el.clientHeight + 1) {
+      const overflowY = getComputedStyle(el).overflowY
+      if (overflowY === 'auto' || overflowY === 'scroll') return true
+    }
+    el = el.parentElement
+  }
+  return false
+}
+
 export default function WallCanvas({ wallView }: { wallView: WallViewState }) {
   const {
     doc, loading, selectedIds, setSelectedIds, editingId,
@@ -237,6 +253,7 @@ export default function WallCanvas({ wallView }: { wallView: WallViewState }) {
     <div
       ref={viewportRef}
       onWheel={e => {
+        if (isWallOverlayWheelTarget(e.target, viewportRef.current)) return
         if (followingPeerId) stopFollowing()
         onWheel(e)
       }}
