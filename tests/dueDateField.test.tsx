@@ -62,4 +62,15 @@ describe('typing a due date', () => {
     fireEvent.click(screen.getByLabelText('Clear the due date'))
     expect(onChange).toHaveBeenLastCalledWith(null)
   })
+
+  it('opens the themed calendar popover from the calendar button and preserves time', () => {
+    const onChange = vi.fn()
+    const due = new Date(2026, 9, 12, 17, 30).getTime()
+    render(<DueDateField value={due} onChange={onChange} />)
+
+    fireEvent.click(screen.getByLabelText('Pick the due date from a calendar'))
+    expect(screen.getByRole('dialog', { name: 'Choose due date' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '20' }))
+    expect(new Date(onChange.mock.calls[0][0] as number)).toStrictEqual(new Date(2026, 9, 20, 17, 30, 0, 0))
+  })
 })

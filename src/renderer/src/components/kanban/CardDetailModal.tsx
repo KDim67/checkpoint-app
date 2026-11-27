@@ -35,6 +35,8 @@ import DrawerCloseButton from '../ui/DrawerCloseButton'
 import { dueLockOf, linkOf, SERVICES } from '../../../../shared/connections'
 import { triggerConfetti } from '../../lib/celebration'
 import DueDateField from '../ui/DueDateField'
+import RemindersField, { parseRemindersFromMeta } from '../ui/RemindersField'
+import { allDay, DAY_MS, localDayOf } from '../../../../shared/dueDate'
 import { getRelations } from '../../data/relations'
 import DetailTitleInput from '../ui/DetailTitleInput'
 import * as appApi from '../../data/app'
@@ -72,6 +74,7 @@ export default function CardDetailModal({ cardId, initialCard, columns, onClose,
   const [allTags, setAllTags] = useState<TagType[]>([])
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [showTagSelector, setShowTagSelector] = useState(false)
+  const [reminders, setReminders] = useState<number[]>([])
 
   const itemRelations = useItemRelations(cardId, card, activeWorkspace)
   const { setRelations } = itemRelations
@@ -145,6 +148,7 @@ export default function CardDetailModal({ cardId, initialCard, columns, onClose,
           setAttachments(meta.attachments || [])
           setIsTemplate(meta.isTemplate === true)
           setDueDateCompleted(meta.dueDateCompleted === true)
+          setReminders(parseRemindersFromMeta(found.metadata))
 
           // distinct objects: disk vs screen, they diverge once anything's drafted
           savedMetaRef.current = { ...meta }
@@ -733,7 +737,25 @@ export default function CardDetailModal({ cardId, initialCard, columns, onClose,
                   </label>
                 )}
               </div>
+              {!isReadOnly && dueLock === null && (
+                <div className="row-4px" style={{ marginTop: '4px' }}>
+                  <button type="button" className="renewal-filter" onClick={() => handleDueDateChange(allDay(localDayOf(Date.now())))}>Today</button>
+                  <button type="button" className="renewal-filter" onClick={() => handleDueDateChange(allDay(localDayOf(Date.now() + DAY_MS)))}>Tomorrow</button>
+                  <button type="button" className="renewal-filter" onClick={() => handleDueDateChange(allDay(localDayOf(Date.now() + 7 * DAY_MS)))}>+1 week</button>
+                </div>
+              )}
               {dueLock && <p className="link-owned-note">{dueLock}</p>}
+              <span className="label-caps" style={{ marginTop: '8px' }}>
+                Remind me before
+              </span>
+              <RemindersField
+                reminders={reminders}
+                disabled={isReadOnly}
+                onChange={next => {
+                  setReminders(next)
+                  draftMetadata({ reminders: next, reminderMinutes: next[0] ?? null })
+                }}
+              />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1-5)', position: 'relative' }}>

@@ -11,7 +11,15 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {/* header strip vs full background */}
         {cover && cover.type === 'color' && (
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '2px' }}>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '3px',
+            padding: '3px',
+            background: 'var(--color-surface-1)',
+            border: '1px solid var(--color-surface-offset)',
+            borderRadius: 'var(--radius-md)'
+          }}>
             <button
               type="button"
               onClick={() => {
@@ -19,19 +27,19 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
                 onChange(nextCover)
               }}
               style={{
-                flex: 1,
-                padding: '4px 8px',
-                borderRadius: '4px',
+                padding: '5px 8px',
+                borderRadius: 'var(--radius-sm)',
                 fontSize: 'var(--text-xs)',
-                fontWeight: 'var(--weight-semibold)',
+                fontWeight: cover.size !== 'full' ? 'var(--weight-semibold)' : 'var(--weight-medium)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                background: (cover.size !== 'full') ? 'var(--color-primary)' : 'var(--color-surface-1)',
-                color: (cover.size !== 'full') ? '#ffffff' : 'var(--color-text-muted)',
-                border: '1px solid var(--color-surface-offset)'
+                background: cover.size !== 'full' ? 'var(--color-surface-elevated)' : 'transparent',
+                color: cover.size !== 'full' ? 'var(--color-text-base)' : 'var(--color-text-muted)',
+                border: cover.size !== 'full' ? '1px solid var(--color-surface-offset)' : '1px solid transparent',
+                boxShadow: cover.size !== 'full' ? 'var(--shadow-sm)' : 'none'
               }}
             >
               <div style={{ width: '12px', height: '10px', borderRadius: '2px', border: '1px solid currentColor', display: 'flex', flexDirection: 'column' }}>
@@ -46,19 +54,19 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
                 onChange(nextCover)
               }}
               style={{
-                flex: 1,
-                padding: '4px 8px',
-                borderRadius: '4px',
+                padding: '5px 8px',
+                borderRadius: 'var(--radius-sm)',
                 fontSize: 'var(--text-xs)',
-                fontWeight: 'var(--weight-semibold)',
+                fontWeight: cover.size === 'full' ? 'var(--weight-semibold)' : 'var(--weight-medium)',
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                background: (cover.size === 'full') ? 'var(--color-primary)' : 'var(--color-surface-1)',
-                color: (cover.size === 'full') ? '#ffffff' : 'var(--color-text-muted)',
-                border: '1px solid var(--color-surface-offset)'
+                background: cover.size === 'full' ? 'var(--color-surface-elevated)' : 'transparent',
+                color: cover.size === 'full' ? 'var(--color-text-base)' : 'var(--color-text-muted)',
+                border: cover.size === 'full' ? '1px solid var(--color-surface-offset)' : '1px solid transparent',
+                boxShadow: cover.size === 'full' ? 'var(--shadow-sm)' : 'none'
               }}
             >
               <div style={{ width: '12px', height: '10px', borderRadius: '2px', background: 'currentColor' }} />
@@ -67,12 +75,13 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center', height: '100%', minHeight: '36px' }}>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', minHeight: '32px' }}>
           {['none', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#a855f7', '#ec4899'].map(color => {
             const isSelected = color === 'none' ? !cover : (cover?.type === 'color' && cover.value === color)
             return (
               <button
                 key={color}
+                type="button"
                 onClick={() => {
                   if (color === 'none') {
                     onChange(null)
@@ -83,20 +92,21 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
                   }
                 }}
                 style={{
-                  width: '18px',
-                  height: '18px',
-                  borderRadius: '4px',
-                  background: color === 'none' ? 'transparent' : color,
-                  border: isSelected 
-                    ? '2px solid var(--color-text-base)' 
-                    : (color === 'none' ? '1px dashed var(--color-text-muted)' : '1px solid transparent'),
+                  width: '20px',
+                  height: '20px',
+                  borderRadius: '5px',
+                  background: color === 'none' ? 'var(--color-surface-1)' : color,
+                  border: isSelected
+                    ? '2px solid var(--color-text-base)'
+                    : (color === 'none' ? '1px dashed var(--color-text-muted)' : '1px solid rgba(255,255,255,0.12)'),
+                  boxShadow: isSelected ? '0 0 0 1px var(--color-surface-2)' : 'none',
                   cursor: 'pointer',
                   padding: 0,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--color-text-base)',
-                  fontSize: 'var(--text-2xs)'
+                  color: 'var(--color-text-muted)',
+                  fontSize: 'var(--text-xs)'
                 }}
                 title={color === 'none' ? 'No Cover' : color}
               >
@@ -104,25 +114,33 @@ export default function CardCoverPicker({ cover, onChange }: { cover: CardCover 
               </button>
             )
           })}
-          <ColorPicker
-            value={cover?.type === 'color' ? cover.value : ''}
-            onLiveDomUpdate={col => {
-              const banner = document.getElementById('card-modal-cover-banner')
-              if (banner) banner.style.backgroundColor = col
-            }}
-            onCommit={col => {
-              if (col) {
-                const size = cover?.size || 'header'
-                const nextCover = { type: 'color' as const, value: col, size }
-                onChange(nextCover)
-              } else {
-                onChange(null)
-              }
-            }}
-            swatchSize={20}
-            hexInputWidth={58}
-            title="Custom Cover Hexcode"
-          />
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            paddingLeft: '8px',
+            marginLeft: '2px',
+            borderLeft: '1px solid var(--color-surface-offset)'
+          }}>
+            <ColorPicker
+              value={cover?.type === 'color' ? cover.value : ''}
+              onLiveDomUpdate={col => {
+                const banner = document.getElementById('card-modal-cover-banner')
+                if (banner) banner.style.backgroundColor = col
+              }}
+              onCommit={col => {
+                if (col) {
+                  const size = cover?.size || 'header'
+                  const nextCover = { type: 'color' as const, value: col, size }
+                  onChange(nextCover)
+                } else {
+                  onChange(null)
+                }
+              }}
+              swatchSize={20}
+              hexInputWidth={62}
+              title="Custom Cover Hexcode"
+            />
+          </div>
         </div>
       </div>
     </div>

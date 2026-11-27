@@ -12,6 +12,14 @@ import * as notificationsApi from '../../data/notifications'
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+const LEAD_PRESETS = [
+  { minutes: 0, label: 'At due time' },
+  { minutes: 5, label: '5 minutes before' },
+  { minutes: 15, label: '15 minutes before' },
+  { minutes: 30, label: '30 minutes before' },
+  { minutes: 60, label: '1 hour before' },
+  { minutes: 1440, label: '1 day before' }
+]
 
 export default function NotificationSettings(): React.JSX.Element {
   const { toast } = useToast()
@@ -83,6 +91,46 @@ export default function NotificationSettings(): React.JSX.Element {
                 </li>
               ))}
             </ul>
+
+            <FieldRow label="Due reminder timing" group>
+              <div className="row">
+                <select
+                  aria-label="Remind me before due time"
+                  className="select-md"
+                  value={LEAD_PRESETS.some(p => p.minutes === policy.dueLeadMinutes) ? String(policy.dueLeadMinutes) : 'custom'}
+                  onChange={e => {
+                    const v = e.target.value
+                    if (v === 'custom') {
+                      if (LEAD_PRESETS.some(p => p.minutes === policy.dueLeadMinutes)) {
+                        void save({ ...policy, dueLeadMinutes: 10 })
+                      }
+                      return
+                    }
+                    void save({ ...policy, dueLeadMinutes: Number(v) })
+                  }}
+                >
+                  {LEAD_PRESETS.map(p => (
+                    <option key={p.minutes} value={p.minutes}>{p.label}</option>
+                  ))}
+                  <option value="custom">Custom minutes…</option>
+                </select>
+                {!LEAD_PRESETS.some(p => p.minutes === policy.dueLeadMinutes) && (
+                  <div className="row-4px">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10080}
+                      aria-label="Custom minutes before due time"
+                      className="cal-input"
+                      style={{ width: '84px' }}
+                      value={policy.dueLeadMinutes}
+                      onChange={e => void save({ ...policy, dueLeadMinutes: Math.max(0, Math.min(10080, Number(e.target.value) || 0)) })}
+                    />
+                    <span className="text-hint">min before</span>
+                  </div>
+                )}
+              </div>
+            </FieldRow>
 
             <RowBetween>
               <div className="settings-row-text">

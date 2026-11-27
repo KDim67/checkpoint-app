@@ -29,6 +29,8 @@ export interface NotificationPolicy {
   quietFrom: number
   quietTo: number
   quietEnabled: boolean
+  /** minutes before due_at to send due-date notifications (0 = at due time, max 10080 = 7 days) */
+  dueLeadMinutes: number
 }
 
 export const DEFAULT_POLICY: NotificationPolicy = {
@@ -36,12 +38,18 @@ export const DEFAULT_POLICY: NotificationPolicy = {
   categories: Object.fromEntries(NOTIFICATION_CATEGORIES.map(c => [c.id, c.defaultOn])),
   quietFrom: 22,
   quietTo: 8,
-  quietEnabled: false
+  quietEnabled: false,
+  dueLeadMinutes: 0
 }
 
 const clampHour = (n: unknown): number => {
   const v = Math.floor(Number(n))
   return Number.isFinite(v) && v >= 0 && v <= 23 ? v : 0
+}
+
+const clampLeadMinutes = (n: unknown): number => {
+  const v = Math.floor(Number(n))
+  return Number.isFinite(v) && v >= 0 ? Math.min(v, 10_080) : 0
 }
 
 /** fills gaps from the defaults */
@@ -70,7 +78,8 @@ export function normalizePolicy(raw: unknown): NotificationPolicy {
     categories,
     quietFrom: clampHour(o.quietFrom ?? DEFAULT_POLICY.quietFrom),
     quietTo: clampHour(o.quietTo ?? DEFAULT_POLICY.quietTo),
-    quietEnabled: typeof o.quietEnabled === 'boolean' ? o.quietEnabled : DEFAULT_POLICY.quietEnabled
+    quietEnabled: typeof o.quietEnabled === 'boolean' ? o.quietEnabled : DEFAULT_POLICY.quietEnabled,
+    dueLeadMinutes: clampLeadMinutes(o.dueLeadMinutes ?? DEFAULT_POLICY.dueLeadMinutes)
   }
 }
 

@@ -21,15 +21,19 @@ import AiAssistButton from '../ui/AiAssistButton'
 import { useItemRelations } from '../ui/useItemRelations'
 import { listTags } from '../../data/tags'
 import DrawerCloseButton from '../ui/DrawerCloseButton'
-import { searchItems } from '../../data/items'
+import { readItems, searchItems } from '../../data/items'
 import { getRelations } from '../../data/relations'
 import DetailTitleInput from '../ui/DetailTitleInput'
 import * as subtasksApi from '../../data/subtasks'
 import { useFailureReport } from '../ui/Toast'
 import DueDateField from '../ui/DueDateField'
+import RemindersField, { parseRemindersFromMeta } from '../ui/RemindersField'
+import CardCoverPicker, { type CardCover } from '../kanban/CardCoverPicker'
+import { allDay, DAY_MS, localDayOf } from '../../../../shared/dueDate'
 
 interface TaskDetailDrawerProps {
   taskId: string
+  initialTask?: Item
   columns: Array<{ id: string; name: string }>
   onClose: () => void
   onUpdate: (id: string, patch: Partial<Item>, tagIds?: string[]) => Promise<void>
@@ -43,7 +47,7 @@ function legacyChecklistOf(markdown: string): { title: string; done: boolean }[]
   return parseChecklist(markdown).items
 }
 
-export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }: TaskDetailDrawerProps) {
+export default function TaskDetailDrawer({ taskId, initialTask, columns, onClose, onUpdate }: TaskDetailDrawerProps) {
   const selectItem = useAppStore(s => s.selectItem)
   const toggleRightPanel = useAppStore(s => s.toggleRightPanel)
   const aiEnabled = useAiEnabled()
@@ -75,9 +79,51 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
   const [allTags, setAllTags] = useState<TagType[]>([])
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([])
   const [showTagSelector, setShowTagSelector] = useState(false)
+  const [reminders, setReminders] = useState<number[]>([])
+  const [cover, setCover] = useState<CardCover | null>(null)
 
   const itemRelations = useItemRelations(taskId, task, activeWorkspace)
   const { setRelations } = itemRelations
+
+  const [viewingPeers, setViewingPeers] = useState<{ peerId: string; name: string; color: string }[]>([])
+
+  useEffect(() => {
+    if (!taskId) return
+    const label = title ? `Editing "${title.slice(0, 24)}"` : 'Editing task'
+    window.dispatchEvent(new CustomEvent('collab-my-activity', { detail: { activity: label, targetId: taskId } }))
+    return () => {
+      window.dispatchEvent(new CustomEvent('collab-my-activity', { detail: {} }))
+    }
+  }, [taskId, title])
+
+  useEffect(() => {
+    const onPeerView = (e: Event) => {
+      const d = (e as CustomEvent<{ peerId?: string; name?: string; color?: string; targetId?: string }>).detail
+      const peerId = d?.peerId
+      if (!peerId) return
+      setViewingPeers(prev => {
+        const filtered = prev.filter(p => p.peerId !== peerId)
+        if (taskId && d.targetId === taskId) {
+          return [...filtered, { peerId, name: d.name || 'Peer', color: d.color || '#3fb950' }]
+        }
+        return filtered
+      })
+    }
+    const onPeerLeft = (e: Event) => {
+      const d = (e as CustomEvent<{ peerId?: string }>).detail
+      if (!d?.peerId) return
+      setViewingPeers(prev => prev.filter(p => p.peerId !== d.peerId))
+    }
+    const onClear = () => setViewingPeers([])
+    window.addEventListener('collab-peer-view', onPeerView)
+    window.addEventListener('collab-peer-left', onPeerLeft)
+    window.addEventListener('collab-presence-clear', onClear)
+    return () => {
+      window.removeEventListener('collab-peer-view', onPeerView)
+      window.removeEventListener('collab-peer-left', onPeerLeft)
+      window.removeEventListener('collab-presence-clear', onClear)
+    }
+  }, [taskId])
 
   const titleInputRef = useRef<HTMLInputElement | null>(null)
   // leaving inside Presence, it hands focus back at once and slides out
@@ -96,12 +142,19 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
     const loadDetails = async () => {
       setLoading(true)
       try {
-        const itemsResult = await searchItems({
-          query: taskId,
-          context: activeWorkspace,
-          type: 'task'
-        })
-        const found = itemsResult.items.find(i => i.id === taskId)
+        let found: Item | undefined = initialTask
+        if (!found) {
+          const itemsResult = await searchItems({
+            query: taskId,
+            context: activeWorkspace,
+            type: 'task'
+          })
+          found = itemsResult.items.find(i => i.id === taskId)
+        }
+        if (!found) {
+          const allTasks = await readItems(activeWorkspace, 'task')
+          found = allTasks.find(i => i.id === taskId)
+        }
         if (!found) {
           onCloseRef.current()
           return
@@ -117,9 +170,15 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
           try {
             const meta = JSON.parse(found.metadata)
             setEstimate(meta.estimate !== undefined ? Number(meta.estimate) : '')
+            const fallbackColor = typeof meta.calendarColor === 'string' && meta.calendarColor
+              ? ({ type: 'color', value: meta.calendarColor, size: 'header' } as CardCover)
+              : null
+            setCover(meta.cover || fallbackColor)
           } catch {
             setEstimate('')
+            setCover(null)
           }
+          setReminders(parseRemindersFromMeta(found.metadata))
 
           const tags = await listTags()
           setAllTags(tags)
@@ -135,7 +194,7 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
     }
     loadDetails()
     return () => { active = false }
-  }, [taskId, activeWorkspace, setRelations, loadSubtasks, report])
+  }, [taskId, initialTask, activeWorkspace, setRelations, loadSubtasks, report])
 
   const handleTitleBlur = () => {
     if (!task || !title.trim() || title === task.title) return
@@ -321,7 +380,7 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
           justifyContent: 'space-between',
           flexShrink: 0
         }}>
-          <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{
               fontSize: 'var(--text-2xs)',
               fontWeight: 'var(--weight-bold)',
@@ -333,6 +392,25 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
             }}>
               TASK #{task.id.substring(0, 8)}
             </span>
+            {viewingPeers.map(p => (
+              <span
+                key={p.peerId}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  fontSize: 'var(--text-2xs)',
+                  padding: '2px 7px',
+                  borderRadius: 'var(--radius-full)',
+                  background: 'var(--color-surface-2)',
+                  border: `1px solid ${p.color}`,
+                  color: 'var(--color-text-base)'
+                }}
+              >
+                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: p.color }} />
+                {p.name}
+              </span>
+            ))}
           </div>
 
           <div className="row">
@@ -406,6 +484,11 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
                 Due Date
               </span>
               <DueDateField id="task-due" value={task.due_at} onChange={handleDueDateChange} />
+              <div className="row-4px" style={{ marginTop: '2px', gap: '6px' }}>
+                <button type="button" className="renewal-filter" style={{ background: 'var(--color-surface-1)' }} onClick={() => handleDueDateChange(allDay(localDayOf(Date.now())))}>Today</button>
+                <button type="button" className="renewal-filter" style={{ background: 'var(--color-surface-1)' }} onClick={() => handleDueDateChange(allDay(localDayOf(Date.now() + DAY_MS)))}>Tomorrow</button>
+                <button type="button" className="renewal-filter" style={{ background: 'var(--color-surface-1)' }} onClick={() => handleDueDateChange(allDay(localDayOf(Date.now() + 7 * DAY_MS)))}>+1 week</button>
+              </div>
             </div>
 
             <div className="col-sm">
@@ -420,6 +503,43 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
                 placeholder="No estimate"
                 min={0}
                 className="input-md"
+              />
+            </div>
+
+            <div className="col-sm" style={{ gridColumn: 'span 2' }}>
+              <span className="label-caps">
+                Remind me before
+              </span>
+              <RemindersField
+                reminders={reminders}
+                onChange={next => {
+                  setReminders(next)
+                  let meta: Record<string, unknown> = {}
+                  try { meta = JSON.parse(task.metadata || '{}') as Record<string, unknown> } catch {}
+                  meta.reminders = next
+                  if (next.length > 0) meta.reminderMinutes = next[0]
+                  else delete meta.reminderMinutes
+                  const metadata = JSON.stringify(meta)
+                  setTask(prev => prev ? { ...prev, metadata } : null)
+                  onUpdate(task.id, { metadata })
+                }}
+              />
+            </div>
+
+            <div style={{ gridColumn: 'span 2' }}>
+              <CardCoverPicker
+                cover={cover}
+                onChange={nextCover => {
+                  setCover(nextCover)
+                  let meta: Record<string, unknown> = {}
+                  try { meta = JSON.parse(task.metadata || '{}') as Record<string, unknown> } catch {}
+                  if (nextCover) meta.cover = nextCover
+                  else delete meta.cover
+                  delete meta.calendarColor
+                  const metadata = JSON.stringify(meta)
+                  setTask(prev => prev ? { ...prev, metadata } : null)
+                  onUpdate(task.id, { metadata })
+                }}
               />
             </div>
 
@@ -687,7 +807,13 @@ export default function TaskDetailDrawer({ taskId, columns, onClose, onUpdate }:
                   fontSize: 'var(--text-sm)',
                   lineHeight: 1.6
                 }} className="markdown-body">
-                  <Markdown>{body}</Markdown>
+                  {body.trim() ? (
+                    <Markdown>{body}</Markdown>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-faint)', fontSize: 'var(--text-sm)' }}>
+                      Preview appears here…
+                    </span>
+                  )}
                 </div>
               )}
             </div>
