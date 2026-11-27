@@ -101,6 +101,8 @@ export interface PeerViewMessage {
   wallId?: string
   name?: string
   color?: string
+  activity?: string
+  targetId?: string
 }
 
 export interface PeerLiveMoveItem {
@@ -622,7 +624,9 @@ export function normalizeCollabMessage(raw: unknown): CollabMessage | null {
       view,
       wallId: str(o.wallId) || undefined,
       name: str(o.name) || undefined,
-      color: str(o.color) || undefined
+      color: str(o.color) || undefined,
+      activity: str(o.activity) || undefined,
+      targetId: str(o.targetId) || undefined
     }
   }
 

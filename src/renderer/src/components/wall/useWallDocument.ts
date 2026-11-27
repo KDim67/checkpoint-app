@@ -388,8 +388,12 @@ export function useWallDocument() {
       const customEvent = e as CustomEvent | undefined
       if (customEvent?.detail?.doc && activeWall && customEvent.detail.wallId === activeWall.id) {
         const loaded = normalizeWallDoc(customEvent.detail.doc)
-        setDoc(loaded)
-        historyRef.current = initHistory(stepOf(loaded))
+        // Remote doc syncs must not hijack the local user's viewport unless they are actively following.
+        const localCamera = panCameraRef.current ?? docRef.current.camera
+        const merged = { ...loaded, camera: localCamera }
+        docRef.current = merged
+        setDoc(merged)
+        historyRef.current = initHistory(stepOf(merged))
         setHistoryTick(t => t + 1)
         return
       }
@@ -481,6 +485,22 @@ export function useWallDocument() {
       if (norm.items.length === 0 && !norm.background && !norm.camera) {
         toast('No valid wall content found in file.', { type: 'error' })
         return false
+      }
+
+      // Restore bundled image assets so imported walls keep their pictures.
+      const parsedObj = typeof content === 'string' ? JSON.parse(content) : content
+      if (parsedObj && typeof parsedObj === 'object' && 'assets' in parsedObj && parsedObj.assets && typeof parsedObj.assets === 'object') {
+        for (const [filename, b64] of Object.entries(parsedObj.assets as Record<string, unknown>)) {
+          if (typeof b64 !== 'string' || !filename) continue
+          try {
+            const raw = atob(b64.replace(/^data:[^;]+;base64,/, ''))
+            const bytes = new Uint8Array(raw.length)
+            for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+            await mediaApi.saveNamedBuffer(bytes.buffer, filename)
+          } catch (err) {
+            console.warn('Failed to restore imported wall image:', filename, err)
+          }
+        }
       }
 
       // Flush current wall before switching
@@ -581,8 +601,14 @@ export function useWallDocument() {
   const setCamera = useCallback((camera: WallCamera) => {
     // the hand-drawn camera is now behind the commit
     panCameraRef.current = null
-    write({ ...docRef.current, camera })
-  }, [write])
+    const next = { ...docRef.current, camera }
+    docRef.current = next
+    setDoc(next)
+    if (docKey && activeWall) {
+      // Camera pans/zooms are local viewport state; persist locally without broadcasting to peers.
+      saveWallDoc(docKey, next)
+    }
+  }, [docKey, activeWall])
 
   // stable so WallItemView's memo holds
   const onItemTextChange = useCallback((id: string, text: string) => {

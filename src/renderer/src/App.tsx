@@ -5,7 +5,7 @@ import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/ui/Toast'
 import ErrorBoundary from './components/ui/ErrorBoundary'
 import { ConfirmProvider } from './components/ui/ConfirmDialog'
-import { CollabProvider } from './context/CollabContext'
+import { CollabProvider, useCollab } from './context/CollabContext'
 import FocusTimerEngine from './components/focus/FocusTimerEngine'
 import ProblemReporter from './components/ProblemReporter'
 import { applyFontSize } from './lib/fontScale'
@@ -46,6 +46,7 @@ import * as mcpApi from './data/mcp'
 import { onThemeUpdate } from './data/theme'
 import { useCollabFollow } from './lib/useCollabFollow'
 import CollabFollowBanner from './components/collab/CollabFollowBanner'
+import CollabPresenceRoster from './components/collab/CollabPresenceRoster'
 import Presence from './components/ui/Presence'
 import { withViewTransition } from './lib/viewTransition'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -695,7 +696,55 @@ function HudShell() {
 
 function CollabFollowController() {
   const { followingPeer, stopFollowing } = useCollabFollow()
-  return <CollabFollowBanner followingPeer={followingPeer} onStop={stopFollowing} />
+  const collab = useCollab()
+  const activeView = useAppStore(s => s.activeView)
+  const showFloatingRoster =
+    collab.active &&
+    collab.roster.length > 0 &&
+    activeView !== 'kanban' &&
+    activeView !== 'wall' &&
+    activeView !== 'settings' &&
+    activeView !== 'workspaces'
+
+  return (
+    <>
+      <CollabFollowBanner followingPeer={followingPeer} onStop={stopFollowing} />
+      {showFloatingRoster && (
+        <div
+          data-testid="collab-floating-presence"
+          style={{
+            position: 'fixed',
+            top: '10px',
+            right: '16px',
+            zIndex: 'var(--z-float)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '4px 10px',
+            background: 'var(--color-surface-elevated, var(--color-surface-2))',
+            border: '1px solid var(--color-surface-offset)',
+            borderRadius: 'var(--radius-full)',
+            boxShadow: 'var(--shadow-md)',
+            fontSize: 'var(--text-2xs)',
+            color: 'var(--color-text-muted)'
+          }}
+        >
+          <span
+            style={{
+              width: '6px',
+              height: '6px',
+              borderRadius: '50%',
+              background: collab.isReadOnly ? 'var(--color-warning)' : 'var(--color-success, #3fb950)'
+            }}
+          />
+          <span style={{ fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-base)' }}>
+            {collab.isHost ? 'Hosting' : collab.isReadOnly ? 'Read-only' : 'Shared'}
+          </span>
+          <CollabPresenceRoster members={collab.roster} />
+        </div>
+      )}
+    </>
+  )
 }
 
 export default function App() {

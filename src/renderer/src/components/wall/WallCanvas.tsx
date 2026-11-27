@@ -19,7 +19,7 @@ import type { WallViewState } from './useWallView'
 
 export function isWallOverlayWheelTarget(target: EventTarget | null, boundary: HTMLElement | null): boolean {
   if (!(target instanceof Element)) return false
-  if (target.closest('[data-wall-ui], [data-wall-popover], [data-wall-link], [data-wall-following-banner]')) {
+  if (target.closest('[data-wall-ui], [data-wall-popover], [data-wall-link]')) {
     return true
   }
   let el: Element | null = target
@@ -55,7 +55,6 @@ export default function WallCanvas({ wallView }: { wallView: WallViewState }) {
   const {
     cursors: remoteCursors,
     peerSelectedMap,
-    followingPeer,
     followingPeerId,
     stopFollowing,
     broadcastCursor,
@@ -842,62 +841,6 @@ export default function WallCanvas({ wallView }: { wallView: WallViewState }) {
           onStep={stepPresenting}
           onExit={stopPresenting}
         />
-      )}
-
-      {followingPeer && (
-        <div
-          data-wall-following-banner="true"
-          style={{
-            position: 'absolute',
-            top: 'var(--space-4)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 40,
-            background: 'var(--color-surface-elevated)',
-            border: '1px solid var(--color-surface-offset)',
-            boxShadow: 'var(--shadow-lg)',
-            borderRadius: 'var(--radius-full)',
-            padding: '6px 14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '12px',
-            color: 'var(--color-text-base)',
-            pointerEvents: 'auto',
-            animation: 'dropdown-in 150ms var(--ease-enter)'
-          }}
-        >
-          <span
-            style={{
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              background: followingPeer.color,
-              boxShadow: `0 0 6px ${followingPeer.color}`
-            }}
-          />
-          <span>
-            Following <strong>{followingPeer.name}</strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => stopFollowing()}
-            title="Stop following (Esc)"
-            style={{
-              background: 'var(--color-surface-offset)',
-              border: 'none',
-              borderRadius: 'var(--radius-full)',
-              padding: '2px 8px',
-              fontSize: '11px',
-              fontWeight: 'var(--weight-semibold)',
-              color: 'var(--color-text-muted)',
-              cursor: 'pointer',
-              marginLeft: '4px'
-            }}
-          >
-            Stop (Esc)
-          </button>
-        </div>
       )}
 
       {/* what the keyboard just selected, for a screen reader; never seen */}

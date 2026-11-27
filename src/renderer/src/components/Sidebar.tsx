@@ -10,6 +10,7 @@ import { useRenewalAttention } from './renewals/useRenewalAttention'
 import { iconUrl } from '../lib/workspaceIcon'
 import { withViewTransition } from '../lib/viewTransition'
 import { preloadScreen } from './screens'
+import { peerPresenceColor } from '../../../shared/collabProtocol'
 
 // inline SVG, no icon lib
 
@@ -260,6 +261,45 @@ export function Sidebar() {
   // poll sync status only while visible and enabled
   useVisibleInterval(checkSyncStatus, 15000, syncEnabled)
 
+  const [peerViews, setPeerViews] = useState<Record<string, { view: string; name: string; color: string; activity?: string }>>({})
+
+  useEffect(() => {
+    const onPeerView = (e: Event) => {
+      const d = (e as CustomEvent<{ peerId?: string; view?: string; name?: string; color?: string; activity?: string }>).detail
+      const peerId = d?.peerId
+      const view = d?.view
+      if (!peerId || !view) return
+      setPeerViews(prev => ({
+        ...prev,
+        [peerId]: {
+          view,
+          name: d.name || 'Peer',
+          color: d.color || peerPresenceColor(peerId),
+          activity: d.activity
+        }
+      }))
+    }
+    const onPeerLeft = (e: Event) => {
+      const peerId = (e as CustomEvent<{ peerId?: string }>).detail?.peerId
+      if (!peerId) return
+      setPeerViews(prev => {
+        if (!(peerId in prev)) return prev
+        const next = { ...prev }
+        delete next[peerId]
+        return next
+      })
+    }
+    const onClear = () => setPeerViews({})
+    window.addEventListener('collab-peer-view', onPeerView)
+    window.addEventListener('collab-peer-left', onPeerLeft)
+    window.addEventListener('collab-presence-clear', onClear)
+    return () => {
+      window.removeEventListener('collab-peer-view', onPeerView)
+      window.removeEventListener('collab-peer-left', onPeerLeft)
+      window.removeEventListener('collab-presence-clear', onClear)
+    }
+  }, [])
+
   const activeContextEntry = workspaceList.find(c => c.slug === activeWorkspace)
   const ctxLabel = activeContextEntry ? activeContextEntry.name : activeWorkspace.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
   const ctxInitial = ctxLabel[0]?.toUpperCase() ?? 'D'
@@ -372,17 +412,21 @@ export function Sidebar() {
           .filter(item => enabledViews[item.view])
           .map(({ view, label, Icon }) => {
             const isActive = activeView === view
+            const peersHere = Object.entries(peerViews).filter(([, p]) => p.view === view)
+            const peerNote = peersHere.length > 0
+              ? ` · ${peersHere.map(([, p]) => p.activity ? `${p.name} (${p.activity})` : p.name).join(', ')}`
+              : ''
             return (
               <button
                 key={view}
                 id={`nav-${view}`}
-                aria-label={view === 'renewals' && renewalsDue > 0 ? `${label}, ${renewalsDue} need a look` : label}
+                aria-label={view === 'renewals' && renewalsDue > 0 ? `${label}, ${renewalsDue} need a look` : `${label}${peerNote}`}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleNavClick(view)}
                 // its code is fetched as the pointer or the keyboard arrives, ahead of the click
-                onMouseEnter={e => { preloadScreen(view); showTooltip(e.currentTarget, label, bindings[`view_${view}`]) }}
+                onMouseEnter={e => { preloadScreen(view); showTooltip(e.currentTarget, `${label}${peerNote}`, bindings[`view_${view}`]) }}
                 onMouseLeave={() => setTooltip(null)}
-                onFocus={e => { preloadScreen(view); showTooltip(e.currentTarget, label, bindings[`view_${view}`]) }}
+                onFocus={e => { preloadScreen(view); showTooltip(e.currentTarget, `${label}${peerNote}`, bindings[`view_${view}`]) }}
                 onBlur={() => setTooltip(null)}
                 style={{
                   width: '40px',
@@ -452,6 +496,33 @@ export function Sidebar() {
                       animation: 'focus-pulse 1.6s ease-in-out infinite'
                     }}
                   />
+                )}
+
+                {peersHere.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      bottom: '4px',
+                      right: '4px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '2px'
+                    }}
+                  >
+                    {peersHere.slice(0, 3).map(([peerId, p]) => (
+                      <span
+                        key={peerId}
+                        style={{
+                          width: '6px',
+                          height: '6px',
+                          borderRadius: '50%',
+                          background: p.color,
+                          boxShadow: '0 0 0 1.5px var(--color-surface-1)'
+                        }}
+                      />
+                    ))}
+                  </span>
                 )}
               </button>
             )

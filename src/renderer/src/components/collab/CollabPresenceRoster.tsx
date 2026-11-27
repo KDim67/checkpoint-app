@@ -32,6 +32,7 @@ export default function CollabPresenceRoster({
   const [eventFollowingId, setEventFollowingId] = useState<string | null>(null)
   const [eventFollowingName, setEventFollowingName] = useState<string | null>(null)
   const [peerViews, setPeerViews] = useState<Record<string, string>>({})
+  const [peerActivities, setPeerActivities] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const handleFollowingChanged = (e: Event) => {
@@ -41,9 +42,16 @@ export default function CollabPresenceRoster({
     }
 
     const handlePeerView = (e: Event) => {
-      const detail = (e as CustomEvent<{ peerId: string; view: string }>).detail
+      const detail = (e as CustomEvent<{ peerId: string; view: string; activity?: string }>).detail
       if (detail?.peerId && detail?.view) {
         setPeerViews(prev => ({ ...prev, [detail.peerId]: detail.view }))
+        setPeerActivities(prev => {
+          if (detail.activity) return { ...prev, [detail.peerId]: detail.activity }
+          if (!(detail.peerId in prev)) return prev
+          const next = { ...prev }
+          delete next[detail.peerId]
+          return next
+        })
       }
     }
 
@@ -105,7 +113,9 @@ export default function CollabPresenceRoster({
         const viewName = peerViews[member.id]
           ? (peerViews[member.id] === 'wall' ? 'Wall' : peerViews[member.id] === 'kanban' ? 'Kanban' : peerViews[member.id])
           : null
-        const locationStr = viewName ? ` (${viewName})` : ''
+        const activity = peerActivities[member.id]
+        const locationParts = [viewName, activity].filter(Boolean)
+        const locationStr = locationParts.length > 0 ? ` (${locationParts.join(' · ')})` : ''
         const tooltip = isFollowing
           ? `${member.name}${locationStr} (Following · Click to Jump · Double-click to stop)`
           : `${member.name}${locationStr} (Click to Jump · Double-click to Auto-Follow)`

@@ -17,6 +17,7 @@ import { frameContents, framesInOrder } from '../../../../shared/wallFrames'
 import { ERASER_RADIUS } from './wallTools'
 import { errorMessage } from '../../../../shared/errors'
 import * as appApi from '../../data/app'
+import * as mediaApi from '../../data/media'
 import { paintWallCamera, paintWallGaps, paintWallGuides, paintWallItems, paintWallSelection } from './wallPaint'
 import type { WallDocument } from './useWallDocument'
 
@@ -132,7 +133,30 @@ export function useWallPointer(wallDocument: WallDocument) {
       const context = exportContext()
 
       if (choice.kind === 'json' || choice.kind === 'json-selection') {
-        const payload = buildWallJsonExport(docRef.current, activeWall?.name ?? 'Wall', items)
+        const payload = buildWallJsonExport(docRef.current, activeWall?.name ?? 'Wall', items) as unknown as Record<string, unknown>
+        const refs = new Set<string>()
+        for (const item of items) {
+          if (item.kind === 'image' && item.ref && !item.ref.startsWith('http://') && !item.ref.startsWith('https://')) {
+            refs.add(item.ref)
+          }
+          if (item.previewImage && !item.previewImage.startsWith('http://') && !item.previewImage.startsWith('https://')) {
+            refs.add(item.previewImage)
+          }
+        }
+        if (refs.size > 0) {
+          const assets: Record<string, string> = {}
+          for (const ref of refs) {
+            const buf = await mediaApi.readBuffer(ref)
+            if (!buf) continue
+            const bytes = new Uint8Array(buf)
+            let bin = ''
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+            }
+            assets[ref] = btoa(bin)
+          }
+          if (Object.keys(assets).length > 0) payload.assets = assets
+        }
         const json = JSON.stringify(payload, null, 2)
         const suffix = choice.kind === 'json-selection' ? '-selection' : ''
         await save(`${base}${suffix}`, new TextEncoder().encode(json).buffer as ArrayBuffer, 'json')

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore, type ActiveView } from '../store/appStore'
 import { useCollab } from '../context/CollabContext'
+import { useToast } from '../components/ui/Toast'
+import { defaultViewEnabledMap, readViewFeatures, VIEW_FEATURES, type ViewEnabledMap } from './features'
 import type { PeerViewMessage, PeerCursorMessage } from '../../../shared/collabProtocol'
 import { peerPresenceColor } from '../../../shared/collabProtocol'
 
@@ -10,6 +12,8 @@ export interface PeerPresenceState {
   wallId?: string
   name: string
   color: string
+  activity?: string
+  targetId?: string
   lastSeen: number
 }
 
@@ -18,6 +22,44 @@ export function useCollabFollow() {
   const setView = useAppStore(s => s.setView)
   const activeWorkspace = useAppStore(s => s.activeWorkspace)
   const collab = useCollab()
+  const { toast } = useToast()
+
+  const enabledViewsRef = useRef<ViewEnabledMap>(defaultViewEnabledMap())
+  const blockedToastRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    const load = () => {
+      readViewFeatures()
+        .then(map => { if (active) enabledViewsRef.current = map })
+        .catch(() => {})
+    }
+    load()
+    window.addEventListener('settings-update-features', load)
+    return () => {
+      active = false
+      window.removeEventListener('settings-update-features', load)
+    }
+  }, [])
+
+  const navigateIfEnabled = useCallback((view: string, peerName?: string | null): boolean => {
+    const key = view as ActiveView
+    if (enabledViewsRef.current[key] === false) {
+      const label = VIEW_FEATURES.find(f => f.view === key)?.label || view
+      const noticeKey = `${peerName || ''}:${view}`
+      if (blockedToastRef.current !== noticeKey) {
+        blockedToastRef.current = noticeKey
+        toast(
+          `Cannot go to ${label}${peerName ? ` (${peerName} is there)` : ''} because you have that tab disabled.`,
+          { id: 'collab-follow-disabled-tab', type: 'warning', duration: 4000 }
+        )
+      }
+      return false
+    }
+    blockedToastRef.current = null
+    if (key !== activeView) setView(key)
+    return true
+  }, [activeView, setView, toast])
 
   const [peersMap, setPeersMap] = useState<Map<string, PeerPresenceState>>(() => new Map())
   const [followingPeerId, setFollowingPeerId] = useState<string | null>(null)
@@ -25,22 +67,40 @@ export function useCollabFollow() {
 
   const myName = collab.displayName || collab.osUserName || 'Anonymous'
 
+  const myActivityRef = useRef<{ activity?: string; targetId?: string }>({})
+
   const broadcastMyView = useCallback(() => {
     if (!collab.active) return
     window.dispatchEvent(
       new CustomEvent('collab-my-view', {
         detail: {
           view: activeView,
-          name: myName
+          name: myName,
+          activity: myActivityRef.current.activity,
+          targetId: myActivityRef.current.targetId
         }
       })
     )
   }, [activeView, collab.active, myName])
 
-  // Broadcast own view whenever activeView or activeWorkspace changes, or collab is active
+  // Clear item-level activity when switching views, then broadcast the new view
   useEffect(() => {
+    myActivityRef.current = {}
     broadcastMyView()
   }, [broadcastMyView, activeWorkspace])
+
+  useEffect(() => {
+    const handleMyActivity = (e: Event) => {
+      const detail = (e as CustomEvent<{ activity?: string; targetId?: string }>).detail
+      myActivityRef.current = {
+        activity: detail?.activity,
+        targetId: detail?.targetId
+      }
+      broadcastMyView()
+    }
+    window.addEventListener('collab-my-activity', handleMyActivity)
+    return () => window.removeEventListener('collab-my-activity', handleMyActivity)
+  }, [broadcastMyView])
 
   // Periodic heartbeat every 4s to ensure late-joining or reconnecting peers stay in view sync
   useEffect(() => {
@@ -62,6 +122,7 @@ export function useCollabFollow() {
   }, [peersMap])
 
   const stopFollowing = useCallback(() => {
+    blockedToastRef.current = null
     setFollowingPeerId(null)
     setFollowingPeerName(null)
     window.dispatchEvent(
@@ -86,29 +147,24 @@ export function useCollabFollow() {
 
     // Navigate to peer's view immediately
     const targetView = peer?.view
-    if (targetView && targetView !== activeView) {
-      setView(targetView as ActiveView)
-    } else if (!targetView) {
-      // If peer view not yet received and user is in kanban, switch to wall
-      if (activeView === 'kanban') {
-        setView('wall')
-      }
+    if (targetView) {
+      navigateIfEnabled(targetView, effectiveName)
+    } else if (activeView === 'kanban') {
+      navigateIfEnabled('wall', effectiveName)
     }
     window.dispatchEvent(new CustomEvent('collab-request-view'))
-  }, [findPeer, activeView, setView])
+  }, [findPeer, activeView, navigateIfEnabled])
 
   const jumpToPeer = useCallback((peerId: string, name?: string) => {
     const peer = findPeer(peerId, name)
     const targetView = peer?.view
-    if (targetView && targetView !== activeView) {
-      setView(targetView as ActiveView)
-    } else if (!targetView) {
-      if (activeView === 'kanban') {
-        setView('wall')
-      }
+    if (targetView) {
+      navigateIfEnabled(targetView, peer?.name || name)
+    } else if (activeView === 'kanban') {
+      navigateIfEnabled('wall', peer?.name || name)
     }
     window.dispatchEvent(new CustomEvent('collab-request-view'))
-  }, [findPeer, activeView, setView])
+  }, [findPeer, activeView, navigateIfEnabled])
 
   // Listen to remote view and presence updates
   useEffect(() => {
@@ -124,6 +180,8 @@ export function useCollabFollow() {
           wallId: detail.wallId,
           name: detail.name || 'Anonymous',
           color: detail.color || peerPresenceColor(detail.peerId),
+          activity: detail.activity,
+          targetId: detail.targetId,
           lastSeen: Date.now()
         })
         return next
@@ -135,7 +193,9 @@ export function useCollabFollow() {
 
       if (isTargetPeer) {
         if (detail.view !== activeView) {
-          setView(detail.view as ActiveView)
+          navigateIfEnabled(detail.view, detail.name || followingPeerName)
+        } else {
+          blockedToastRef.current = null
         }
       }
     }
@@ -163,7 +223,7 @@ export function useCollabFollow() {
         (Boolean(followingPeerName) && detail.name && detail.name.trim().toLowerCase() === followingPeerName?.trim().toLowerCase())
 
       if (isTargetPeer && activeView !== view) {
-        setView(view as ActiveView)
+        navigateIfEnabled(view, detail.name || followingPeerName)
       }
     }
 
@@ -236,7 +296,7 @@ export function useCollabFollow() {
       window.removeEventListener('collab-stop-following', handleStopFollowEvent)
       window.removeEventListener('collab-request-view', handleRequestView)
     }
-  }, [followingPeerId, followingPeerName, activeView, setView, startFollowing, stopFollowing, jumpToPeer, broadcastMyView])
+  }, [followingPeerId, followingPeerName, activeView, navigateIfEnabled, startFollowing, stopFollowing, jumpToPeer, broadcastMyView])
 
   // Cancel follow on Escape
   useEffect(() => {

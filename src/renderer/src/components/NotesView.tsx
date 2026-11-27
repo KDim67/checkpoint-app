@@ -54,6 +54,15 @@ export default function NotesView(): React.JSX.Element {
   useEffect(() => { prefs.setPins(pins) }, [pins])
   useEffect(() => { prefs.setLastNote(activeNoteTitle) }, [activeNoteTitle])
 
+  useEffect(() => {
+    if (!activeNoteTitle) {
+      window.dispatchEvent(new CustomEvent('collab-my-activity', { detail: {} }))
+      return
+    }
+    const label = isDirty ? `Editing "${activeNoteTitle.slice(0, 24)}"` : `Viewing "${activeNoteTitle.slice(0, 24)}"`
+    window.dispatchEvent(new CustomEvent('collab-my-activity', { detail: { activity: label, targetId: activeNoteTitle } }))
+  }, [activeNoteTitle, isDirty])
+
   const loadNotesList = useCallback(async (): Promise<NoteMetadata[]> => {
     try {
       const list = await notesApi.listNotes()

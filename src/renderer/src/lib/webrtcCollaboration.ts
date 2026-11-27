@@ -681,11 +681,13 @@ export class WebRTCCollaborationCoordinator {
   private handleLocalView = (event: Event): void => {
     const detail = (event as CustomEvent).detail
     if (!detail || typeof detail !== 'object') return
-    const { view, wallId, name, color } = detail as {
+    const { view, wallId, name, color, activity, targetId } = detail as {
       view?: unknown
       wallId?: unknown
       name?: unknown
       color?: unknown
+      activity?: unknown
+      targetId?: unknown
     }
     if (typeof view !== 'string' || !view.trim()) return
 
@@ -700,7 +702,9 @@ export class WebRTCCollaborationCoordinator {
       view: view.trim(),
       wallId: typeof wallId === 'string' ? wallId : undefined,
       name: peerName,
-      color: peerColor
+      color: peerColor,
+      activity: typeof activity === 'string' && activity.trim() ? activity.trim() : undefined,
+      targetId: typeof targetId === 'string' && targetId.trim() ? targetId.trim() : undefined
     }
 
     this.lastLocalViewMsg = msg
