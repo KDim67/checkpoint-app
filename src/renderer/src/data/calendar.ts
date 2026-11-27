@@ -24,5 +24,14 @@ export const unsubscribe = (...args: Parameters<Bridge['unsubscribe']>): ReturnT
 export const refresh = (...args: Parameters<Bridge['refresh']>): ReturnType<Bridge['refresh']> =>
   window.electronAPI.calendar.refresh(...args)
 
+export const importIcs = (...args: Parameters<Bridge['importIcs']>): ReturnType<Bridge['importIcs']> =>
+  window.electronAPI.calendar.importIcs(...args)
+
+export const exportIcs = (...args: Parameters<Bridge['exportIcs']>): ReturnType<Bridge['exportIcs']> =>
+  window.electronAPI.calendar.exportIcs(...args)
+
+export const syncWindows = (...args: Parameters<Bridge['syncWindows']>): ReturnType<Bridge['syncWindows']> =>
+  window.electronAPI.calendar.syncWindows(...args)
+
 export const onChanged = (...args: Parameters<Bridge['onChanged']>): ReturnType<Bridge['onChanged']> =>
   window.electronAPI.calendar.onChanged(...args)

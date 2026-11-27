@@ -150,13 +150,19 @@ function cachedText(id: string): string | null {
   }
 }
 
+function hostLabel(url: string): string {
+  if (url === 'local://ics') return 'Local .ics file'
+  if (url === 'local://windows-calendar') return 'Windows Calendar'
+  return normalizeLink(url)?.hostname ?? ''
+}
+
 function view(s: Stored, state: FetchState | undefined): CalendarSubscription {
   return {
     id: s.id,
     name: s.name,
     color: s.color,
     workspace: s.workspace,
-    host: normalizeLink(s.url)?.hostname ?? '',
+    host: hostLabel(s.url),
     lastOk: state?.lastOk ?? null,
     error: state?.error ?? null
   }
@@ -204,6 +210,74 @@ export async function addSubscription(input: SubscriptionInput, deps: StoreDeps 
   const state: FetchState = { lastOk: now, lastAttempt: now, error: null, failures: 0 }
   writeState(subscription.id, state)
   return { ok: true, value: { subscription: view(subscription, state), events: calendar.count } }
+}
+
+/** imports a local .ics file as a read-only calendar stored in the local cache */
+export function addLocalIcs(
+  name: string,
+  icsText: string,
+  options: { color?: string; workspace?: string | null } = {}
+): { ok: true; value: { subscription: CalendarSubscription; events: number } } | { ok: false; reason: string } {
+  const cleanName = name.trim().slice(0, 60) || 'Imported Calendar'
+  const stored = readStored()
+  if (stored.length >= MAX_SUBSCRIPTIONS) {
+    return { ok: false, reason: `Checkpoint keeps at most ${MAX_SUBSCRIPTIONS} calendars.` }
+  }
+  let calendar: ParsedCalendar
+  try {
+    calendar = parseCalendar(icsText)
+  } catch (err) {
+    return { ok: false, reason: `That .ics file couldn't be read: ${err instanceof Error ? err.message : String(err)}` }
+  }
+  const now = Date.now()
+  const subscription: Stored = {
+    id: uuidv4(),
+    name: cleanName,
+    url: 'local://ics',
+    color: typeof options.color === 'string' && HEX.test(options.color) ? options.color : '#535e85',
+    workspace: typeof options.workspace === 'string' && options.workspace ? options.workspace : null,
+    addedAt: now,
+    updatedAt: now
+  }
+  ensureDir(getCalendarCacheDir())
+  writeFileSync(cacheFile(subscription.id), icsText, 'utf8')
+  parsed.set(subscription.id, { text: icsText, calendar })
+  writeStored([...stored, subscription])
+  const state: FetchState = { lastOk: now, lastAttempt: now, error: null, failures: 0 }
+  writeState(subscription.id, state)
+  return { ok: true, value: { subscription: view(subscription, state), events: calendar.count } }
+}
+
+/** creates or updates a local synced calendar (e.g. Windows Calendar) */
+export function upsertLocalCalendar(
+  urlTag: string,
+  name: string,
+  icsText: string
+): { events: number } {
+  const calendar = parseCalendar(icsText)
+  const stored = readStored()
+  const now = Date.now()
+  let sub = stored.find(s => s.url === urlTag)
+  if (!sub) {
+    sub = {
+      id: uuidv4(),
+      name: name.slice(0, 60),
+      url: urlTag,
+      color: '#3b82f6',
+      workspace: null,
+      addedAt: now,
+      updatedAt: now
+    }
+    writeStored([...stored, sub])
+  } else {
+    sub.updatedAt = now
+    writeStored(stored)
+  }
+  ensureDir(getCalendarCacheDir())
+  writeFileSync(cacheFile(sub.id), icsText, 'utf8')
+  parsed.set(sub.id, { text: icsText, calendar })
+  writeState(sub.id, { lastOk: now, lastAttempt: now, error: null, failures: 0 })
+  return { events: calendar.count }
 }
 
 export function updateSubscription(id: string, patch: Partial<Pick<SubscriptionInput, 'name' | 'color' | 'workspace'>>): { ok: true } | { ok: false; reason: string } {
@@ -298,6 +372,7 @@ export async function refreshSubscriptions(force = false, olderThan = REFRESH_EV
   const state = readState()
   let changed = false
   for (const s of readStored()) {
+    if (s.url.startsWith('local://')) continue
     if (!force && !isDue(state[s.id], now, olderThan)) continue
     const url = normalizeLink(s.url)
     const before = state[s.id] ?? { lastOk: null, lastAttempt: null, error: null, failures: 0 }

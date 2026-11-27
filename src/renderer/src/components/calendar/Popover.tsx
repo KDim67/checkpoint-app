@@ -6,12 +6,13 @@ interface Props {
   /** a point to open beside, from a click or an element's corner */
   at: { x: number; y: number }
   label: string
+  className?: string
   onClose: () => void
   children: React.ReactNode
 }
 
 /** a small floating panel kept inside the window; Escape or a click outside closes it */
-export default function Popover({ at, label, onClose, children }: Props): React.JSX.Element {
+export default function Popover({ at, label, className, onClose, children }: Props): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState(at)
   useEscapeKey(onClose, true)
@@ -19,12 +20,19 @@ export default function Popover({ at, label, onClose, children }: Props): React.
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const { width, height } = el.getBoundingClientRect()
-    const margin = 12
-    setPlace({
-      x: Math.max(margin, Math.min(at.x, window.innerWidth - width - margin)),
-      y: Math.max(margin, Math.min(at.y, window.innerHeight - height - margin))
-    })
+    const update = () => {
+      const { width, height } = el.getBoundingClientRect()
+      const margin = 12
+      setPlace({
+        x: Math.max(margin, Math.min(at.x, window.innerWidth - width - margin)),
+        y: Math.max(margin, Math.min(at.y, window.innerHeight - height - margin))
+      })
+    }
+    update()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [at])
 
   useEffect(() => {
@@ -40,7 +48,7 @@ export default function Popover({ at, label, onClose, children }: Props): React.
   }, [onClose])
 
   return (
-    <div ref={ref} className="cal-popover" role="dialog" aria-label={label}
+    <div ref={ref} className={className ? `cal-popover ${className}` : 'cal-popover'} role="dialog" aria-label={label}
       style={cssVars({ '--cal-x': `${place.x}px`, '--cal-y': `${place.y}px` })}>
       {children}
     </div>

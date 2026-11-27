@@ -558,6 +558,12 @@ const api = {
       ipcRenderer.invoke(IpcChannels.CALENDAR_UNSUBSCRIBE, id),
     refresh: (force: boolean, olderThanMs?: number): Promise<CalendarResult<boolean>> =>
       ipcRenderer.invoke(IpcChannels.CALENDAR_REFRESH, force, olderThanMs),
+    importIcs: (input: { color?: string; workspace?: string | null }): Promise<CalendarResult<{ subscription: CalendarSubscription; events: number }>> =>
+      ipcRenderer.invoke(IpcChannels.CALENDAR_IMPORT_ICS, input),
+    exportIcs: (workspaces: string[] | null): Promise<CalendarResult<{ filePath: string; count: number }>> =>
+      ipcRenderer.invoke(IpcChannels.CALENDAR_EXPORT_ICS, workspaces),
+    syncWindows: (workspaces: string[] | null): Promise<CalendarResult<{ imported: number; pushed: number; note?: string }>> =>
+      ipcRenderer.invoke(IpcChannels.CALENDAR_SYNC_WINDOWS, workspaces),
     onChanged: (callback: () => void): (() => void) => {
       const handler = (): void => callback()
       ipcRenderer.on(IpcChannels.CALENDAR_CHANGED, handler)

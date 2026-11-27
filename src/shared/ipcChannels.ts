@@ -198,6 +198,9 @@ export const enum IpcChannels {
   CALENDAR_UPDATE_SUBSCRIPTION = 'calendar:updateSubscription',
   CALENDAR_UNSUBSCRIBE         = 'calendar:unsubscribe',
   CALENDAR_REFRESH             = 'calendar:refresh',
+  CALENDAR_IMPORT_ICS          = 'calendar:importIcs',
+  CALENDAR_EXPORT_ICS          = 'calendar:exportIcs',
+  CALENDAR_SYNC_WINDOWS        = 'calendar:syncWindows',
   /** main to renderer: a subscribed calendar changed */
   CALENDAR_CHANGED             = 'calendar:changed',
 

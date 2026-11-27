@@ -1,10 +1,13 @@
-import React, { useState } from 'react'
-import { CalendarPlus, RefreshCw } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { CalendarPlus, Download, RefreshCw, Upload } from 'lucide-react'
 import ModalShell from '../ui/ModalShell'
 import * as calendarApi from '../../data/calendar'
+import { getBoolSetting, setBoolSetting } from '../../lib/settings'
 import { WORKSPACE_COLORS, type WorkspaceEntry } from '../../lib/createWorkspace'
 import { cssVars } from './actions'
 import type { CalendarSubscription } from '../../../../shared/calendarApi'
+
+const WIN_SYNC_SETTING = 'windows_calendar_sync'
 
 interface Props {
   subscriptions: CalendarSubscription[]
@@ -26,6 +29,33 @@ export default function CalendarsModal({ subscriptions, workspaces, onChanged, o
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [winAutoSync, setWinAutoSync] = useState(false)
+
+  useEffect(() => {
+    void getBoolSetting(WIN_SYNC_SETTING, false).then(setWinAutoSync)
+  }, [])
+
+  const toggleWinAutoSync = async (next: boolean): Promise<void> => {
+    setWinAutoSync(next)
+    await setBoolSetting(WIN_SYNC_SETTING, next)
+    if (next) {
+      setBusy(true); setMessage(null)
+      try {
+        const res = await calendarApi.syncWindows(null)
+        if (!res.ok) {
+          setMessage({ kind: 'error', text: res.reason })
+          return
+        }
+        const { imported, pushed, note } = res.value
+        setMessage({ kind: 'ok', text: `Windows Calendar auto-sync enabled (${imported} read, ${pushed} pushed).${note ? ` ${note}` : ''}` })
+        onChanged()
+      } finally {
+        setBusy(false)
+      }
+    } else {
+      setMessage({ kind: 'ok', text: 'Windows Calendar auto-sync turned off.' })
+    }
+  }
 
   const add = async (): Promise<void> => {
     setBusy(true)
@@ -71,18 +101,99 @@ export default function CalendarsModal({ subscriptions, workspaces, onChanged, o
 
   return (
     <ModalShell label="Calendars" onClose={onClose} width="560px">
-      <div className="row-between">
+      <div className="row-between" style={{ alignItems: 'flex-start', gap: '12px' }}>
         <div>
           <div className="plugin-consent-title">Calendars</div>
           <div className="text-sub">
-            Any calendar with a private iCal link: Google, Outlook, Apple and the rest. Read-only, kept on this computer only.
+            Connect private iCal links, import/export .ics files, or sync with Windows Calendar. Kept local on this computer.
           </div>
         </div>
         {subscriptions.length > 0 && (
-          <button type="button" className="btn-ghost" onClick={() => void refreshAll()} disabled={refreshing} aria-label="Refresh every calendar">
+          <button type="button" className="btn-ghost" onClick={() => void refreshAll()} disabled={refreshing} aria-label="Refresh every calendar" title="Refresh all calendars">
             <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'animate-spin' : undefined} />
           </button>
         )}
+      </div>
+
+      <div className="cal-win-sync-card">
+        <div className="cal-win-sync-text">
+          <div className="text-item">Windows Calendar auto-sync</div>
+          <div className="text-sub" style={{ fontSize: 'var(--text-2xs)' }}>
+            Syncs Checkpoint due items with the local Windows Calendar store (Windows 11&apos;s taskbar clock flyout does not display calendar events).
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={winAutoSync}
+          aria-label="Toggle Windows Calendar auto-sync"
+          className="cal-switch"
+          disabled={busy}
+          onClick={() => void toggleWinAutoSync(!winAutoSync)}
+        >
+          <span className="cal-switch-thumb" />
+        </button>
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: '8px',
+          marginTop: '10px'
+        }}
+      >
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ justifyContent: 'center', whiteSpace: 'nowrap', padding: '7px 10px', fontSize: 'var(--text-xs)' }}
+          onClick={() => void (async () => {
+            setBusy(true); setMessage(null)
+            try {
+              const res = await calendarApi.syncWindows(null)
+              if (!res.ok) { setMessage({ kind: 'error', text: res.reason }); return }
+              const { imported, pushed, note } = res.value
+              setMessage({ kind: 'ok', text: `Windows Calendar: ${imported} read, ${pushed} pushed.${note ? ` ${note}` : ''}` })
+              onChanged()
+            } finally { setBusy(false) }
+          })()}
+          disabled={busy}
+        >
+          <span className="row-4px"><RefreshCw size={13} aria-hidden="true" />Windows Sync</span>
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ justifyContent: 'center', whiteSpace: 'nowrap', padding: '7px 10px', fontSize: 'var(--text-xs)' }}
+          onClick={() => void (async () => {
+            setBusy(true); setMessage(null)
+            try {
+              const res = await calendarApi.importIcs({ color, workspace: workspace || null })
+              if (!res.ok) { if (res.reason !== 'Cancelled.') setMessage({ kind: 'error', text: res.reason }); return }
+              setMessage({ kind: 'ok', text: `Imported ${res.value.subscription.name}: ${res.value.events} events.` })
+              onChanged()
+            } finally { setBusy(false) }
+          })()}
+          disabled={busy}
+        >
+          <span className="row-4px"><Upload size={13} aria-hidden="true" />Import .ics</span>
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ justifyContent: 'center', whiteSpace: 'nowrap', padding: '7px 10px', fontSize: 'var(--text-xs)' }}
+          onClick={() => void (async () => {
+            setBusy(true); setMessage(null)
+            try {
+              const res = await calendarApi.exportIcs(null)
+              if (!res.ok) { if (res.reason !== 'Cancelled.') setMessage({ kind: 'error', text: res.reason }); return }
+              setMessage({ kind: 'ok', text: `Exported ${res.value.count} items to .ics.` })
+            } finally { setBusy(false) }
+          })()}
+          disabled={busy}
+        >
+          <span className="row-4px"><Download size={13} aria-hidden="true" />Export .ics</span>
+        </button>
       </div>
 
       {subscriptions.length > 0 && (
@@ -121,8 +232,8 @@ export default function CalendarsModal({ subscriptions, workspaces, onChanged, o
         </ul>
       )}
 
-      <form className="cal-subscribe" onSubmit={e => { e.preventDefault(); void add() }}>
-        <div className="text-item">Add a calendar</div>
+      <form className="cal-subscribe" style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--color-surface-offset)' }} onSubmit={e => { e.preventDefault(); void add() }}>
+        <div className="text-item">Subscribe via iCal link</div>
         <input className="cal-input" placeholder="Name, for example Personal" aria-label="Name" value={name} onChange={e => setName(e.target.value)} />
         <input
           className="cal-input"
