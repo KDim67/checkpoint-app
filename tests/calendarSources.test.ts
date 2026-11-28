@@ -162,4 +162,17 @@ describe('changing things from the calendar', () => {
     expect(quickAdd({ context: 'work', type: 'task', title: ' ', due })).toMatchObject({ ok: false })
     expect(defined(getItemById(card.ok ? card.value.id : '')).due_at).toBe(due)
   })
+
+  it('keeps timed durationMinutes and estimate fallback as entry.end', async () => {
+    const start = new Date(2026, 9, 12, 9, 15, 0, 0).getTime()
+    const added = quickAdd({ context: 'work', type: 'task', title: 'Deep work', due: start, durationMinutes: 210 })
+    expect(added.ok).toBe(true)
+    const estimated = make({ title: 'Review', due_at: start + 10_000, metadata: JSON.stringify({ estimate: 2.5 }) })
+    expect(estimated.id).toBeTruthy()
+    const out = await entries(['due'], ['work'], { from: new Date(2026, 9, 12).getTime(), to: new Date(2026, 9, 13).getTime() })
+    const deep = out.entries.find(e => e.title === 'Deep work')
+    const rev = out.entries.find(e => e.title === 'Review')
+    expect(deep?.end).toBe(start + 210 * 60_000)
+    expect(rev?.end).toBe(start + 10_000 + 150 * 60_000)
+  })
 })

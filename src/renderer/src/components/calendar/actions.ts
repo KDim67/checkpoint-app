@@ -14,9 +14,13 @@ export interface CalendarActions {
   drop(target: DropTarget, event: DragEvent): void
   /** Alt and an arrow key on a movable chip; inTimeGrid moves a timed one by quarter hours up and down */
   nudge(entry: CalendarEntry, nudge: Nudge, inTimeGrid: boolean): void
+  resize?(entry: CalendarEntry, durationMinutes: number): void
+  toggleDone?(entry: CalendarEntry): void
+  reschedule?(entry: CalendarEntry, preset: 'today' | 'tomorrow' | 'next-week'): void
   colorOf(entry: CalendarEntry): string
   /** the workspace's name, shown on a chip only while every workspace is on screen */
   workspaceLabel(entry: CalendarEntry): string | null
+  contextMenu?(entry: CalendarEntry, at: { x: number; y: number }): void
 }
 
 export const CalendarActionsContext = createContext<CalendarActions | null>(null)
