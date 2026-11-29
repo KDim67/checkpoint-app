@@ -2,7 +2,15 @@
 
 import { createItem, getDb, getItemById, updateItem } from '../db'
 import { notifyRenderer, readBoardConfig } from '../mcp/toolKit'
-import { CALENDAR_LAYERS, type CalendarAnswer, type CalendarEntry, type CalendarLayer, type CalendarProblem, type CalendarQuery } from '../../shared/calendar'
+import {
+  applyAutoDeclineConflicts,
+  CALENDAR_LAYERS,
+  type CalendarAnswer,
+  type CalendarEntry,
+  type CalendarLayer,
+  type CalendarProblem,
+  type CalendarQuery
+} from '../../shared/calendar'
 import type { CalendarResult, QuickAddInput } from '../../shared/calendarApi'
 import type { Item } from '../../shared/types'
 import { dueLockOf } from '../../shared/connections'
@@ -62,7 +70,7 @@ export async function calendarEntries(query: CalendarQuery, now = Date.now()): P
     }
   }
   entries.sort((a, b) => a.start - b.start)
-  return { ok: true, value: { entries, problems } }
+  return { ok: true, value: { entries: applyAutoDeclineConflicts(entries), problems } }
 }
 
 const movable = (item: Item | null): item is Item =>
@@ -89,17 +97,51 @@ export function quickAdd(input: QuickAddInput): CalendarResult<Item> {
   if (typeof input.context !== 'string' || !input.context) return { ok: false, reason: 'Pick a workspace for it.' }
   if (!validDue(input.due)) return { ok: false, reason: 'That date was malformed.' }
   const columns = readBoardConfig(input.context).columns
+  const meta: Record<string, unknown> = {}
+  if (typeof input.durationMinutes === 'number' && input.durationMinutes > 0) meta.durationMinutes = input.durationMinutes
+  if (typeof input.color === 'string' && input.color) {
+    meta.cover = { type: 'color', value: input.color, size: 'header' }
+  }
+  if (typeof input.reminderMinutes === 'number' && input.reminderMinutes >= 0) meta.reminderMinutes = input.reminderMinutes
+  if (typeof input.calendarId === 'string' && input.calendarId) meta.calendarId = input.calendarId
+  if (input.colorLabel && typeof input.colorLabel.name === 'string' && typeof input.colorLabel.color === 'string') {
+    meta.colorLabel = { id: input.colorLabel.id, name: input.colorLabel.name, color: input.colorLabel.color }
+  }
+  if (input.eventKind === 'task' || input.eventKind === 'event' || input.eventKind === 'focus' || input.eventKind === 'ooo') {
+    meta.eventKind = input.eventKind
+    if (input.eventKind === 'focus' || input.eventKind === 'ooo') meta.availability = 'busy'
+  }
+  if (typeof input.location === 'string' && input.location.trim()) meta.location = input.location.trim().slice(0, 300)
+  if (typeof input.conferencingLink === 'string' && input.conferencingLink.trim()) {
+    meta.conferencingLink = input.conferencingLink.trim().slice(0, 500)
+  }
+  if (Array.isArray(input.attachments) && input.attachments.length > 0) {
+    meta.attachments = input.attachments
+      .filter(a => a && typeof a.name === 'string' && a.name.trim())
+      .map(a => ({ name: a.name.trim().slice(0, 200), ...(typeof a.url === 'string' && a.url.trim() ? { url: a.url.trim().slice(0, 500) } : {}) }))
+  }
+  if (Array.isArray(input.guests) && input.guests.length > 0) {
+    meta.guests = input.guests
+      .filter(g => g && typeof g.name === 'string' && g.name.trim())
+      .map(g => ({
+        name: g.name.trim().slice(0, 120),
+        ...(typeof g.email === 'string' && g.email.trim() ? { email: g.email.trim().slice(0, 200) } : {}),
+        rsvp: g.rsvp === 'yes' || g.rsvp === 'no' || g.rsvp === 'maybe' ? g.rsvp : 'pending'
+      }))
+  }
+  if (typeof input.autoDeclineConflicts === 'boolean') meta.autoDeclineConflicts = input.autoDeclineConflicts
+
   const item = createItem(getDb(), {
     type: input.type,
     context: input.context,
     title: title.slice(0, 500),
-    body: '',
+    body: typeof input.notes === 'string' ? input.notes.slice(0, 2000) : '',
     // a card in a column nobody owns is hidden, so the board's first
     status: input.type === 'card' ? columns[0]?.id ?? 'todo' : 'open',
     priority: 0,
     position: Date.now(),
     due_at: input.due,
-    metadata: '{}'
+    metadata: JSON.stringify(meta)
   })
   notifyRenderer()
   return { ok: true, value: item }

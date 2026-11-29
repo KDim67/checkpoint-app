@@ -1,6 +1,6 @@
 /** what the calendar screen and main say to each other */
 
-import type { CalendarAnswer, CalendarQuery } from './calendar'
+import type { CalendarAnswer, CalendarQuery, ColorLabel, EventAttachment, EventGuest, EventKind } from './calendar'
 import type { Item } from './types'
 
 export type CalendarResult<T> = { ok: true; value: T } | { ok: false; reason: string }
@@ -29,6 +29,18 @@ export interface QuickAddInput {
   type: 'card' | 'task'
   title: string
   due: number
+  durationMinutes?: number
+  color?: string
+  notes?: string
+  reminderMinutes?: number
+  calendarId?: string
+  colorLabel?: ColorLabel | null
+  eventKind?: EventKind
+  location?: string
+  conferencingLink?: string
+  attachments?: EventAttachment[]
+  guests?: EventGuest[]
+  autoDeclineConflicts?: boolean
 }
 
 export interface CalendarBridge {
@@ -42,5 +54,8 @@ export interface CalendarBridge {
   unsubscribe(id: string): Promise<CalendarResult<true>>
   /** force fetches every calendar; otherwise only those older than the given age */
   refresh(force: boolean, olderThanMs?: number): Promise<CalendarResult<boolean>>
+  importIcs(input: { color?: string; workspace?: string | null }): Promise<CalendarResult<{ subscription: CalendarSubscription; events: number }>>
+  exportIcs(workspaces: string[] | null): Promise<CalendarResult<{ filePath: string; count: number }>>
+  syncWindows(workspaces: string[] | null): Promise<CalendarResult<{ imported: number; pushed: number; note?: string }>>
   onChanged(callback: () => void): () => void
 }

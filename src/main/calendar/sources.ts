@@ -9,7 +9,7 @@ import { kindById } from '../../shared/renewalKinds'
 import { nextOccurrence } from '../../shared/recurrence'
 import { warnTime } from '../../shared/renewal'
 import { isAllDay, isOverdue } from '../../shared/dueDate'
-import { paddedRange, type CalendarEntry } from '../../shared/calendar'
+import { paddedRange, type CalendarEntry, type ColorLabel, type EventAttachment, type EventGuest, type EventKind } from '../../shared/calendar'
 import { dueLockOf } from '../../shared/connections'
 
 export interface Range {
@@ -48,25 +48,104 @@ export function dueEntries(range: Range, workspaces: string[] | null, now: numbe
      ORDER BY due_at LIMIT ${LIMIT}`
   ).all(from, to, now, range.from, range.to, from, ...scope.args) as Record<string, unknown>[]
   const column = columnNamer()
-  return rows.map(rowToItem).map(item => {
+  const items = rows.map(rowToItem)
+  const tagsByItem = new Map<string, { id: string; name: string; color: string }[]>()
+  if (items.length > 0) {
+    try {
+      const placeholders = items.map(() => '?').join(', ')
+      const tagRows = getDb().prepare(
+        `SELECT it.item_id, t.id, t.name, t.color
+         FROM item_tags it
+         JOIN tags t ON t.id = it.tag_id
+         WHERE it.item_id IN (${placeholders})`
+      ).all(...items.map(i => i.id)) as { item_id: string; id: string; name: string; color: string }[]
+      for (const tr of tagRows) {
+        const list = tagsByItem.get(tr.item_id) ?? []
+        list.push({ id: tr.id, name: tr.name, color: tr.color })
+        tagsByItem.set(tr.item_id, list)
+      }
+    } catch {
+      // minimal test DBs may not create item_tags/tags tables
+    }
+  }
+
+  return items.map(item => {
     const due = item.due_at as number
     const done = isDone(item.status)
     const locked = dueLockOf(item.metadata)
+    let meta: Record<string, unknown> = {}
+    try {
+      if (item.metadata) meta = JSON.parse(item.metadata) as Record<string, unknown>
+    } catch {
+      // ignore malformed metadata
+    }
+    const durMin = typeof meta.durationMinutes === 'number' && meta.durationMinutes > 0
+      ? meta.durationMinutes
+      : typeof meta.estimate === 'number' && meta.estimate > 0
+        ? Math.round(meta.estimate * 60)
+        : null
+    const cover = meta.cover && typeof meta.cover === 'object' ? (meta.cover as { type?: unknown; value?: unknown; size?: unknown }) : null
+    const coverColor = cover?.type === 'color' && typeof cover.value === 'string' && cover.value ? cover.value : null
+    const coverMode = coverColor ? (cover?.size === 'full' ? 'full' : 'header') : undefined
+    const rawLabel = meta.colorLabel && typeof meta.colorLabel === 'object' ? (meta.colorLabel as Partial<ColorLabel>) : null
+    const colorLabel: ColorLabel | null =
+      rawLabel && typeof rawLabel.name === 'string' && typeof rawLabel.color === 'string'
+        ? { id: typeof rawLabel.id === 'string' ? rawLabel.id : rawLabel.name, name: rawLabel.name, color: rawLabel.color }
+        : null
+    const calColor =
+      colorLabel?.color ??
+      coverColor ??
+      (typeof meta.calendarColor === 'string' && meta.calendarColor
+        ? meta.calendarColor
+        : typeof meta.coverColor === 'string' && meta.coverColor
+          ? meta.coverColor
+          : null)
+    const calendarId = typeof meta.calendarId === 'string' && meta.calendarId ? meta.calendarId : undefined
+    const eventKind: EventKind | undefined =
+      meta.eventKind === 'task' || meta.eventKind === 'event' || meta.eventKind === 'focus' || meta.eventKind === 'ooo'
+        ? meta.eventKind
+        : undefined
+    const location = typeof meta.location === 'string' && meta.location ? meta.location : undefined
+    const conferencingLink = typeof meta.conferencingLink === 'string' && meta.conferencingLink ? meta.conferencingLink : undefined
+    const attachments = Array.isArray(meta.attachments)
+      ? (meta.attachments as EventAttachment[]).filter(a => a && typeof a.name === 'string')
+      : undefined
+    const guests = Array.isArray(meta.guests)
+      ? (meta.guests as EventGuest[]).filter(g => g && typeof g.name === 'string')
+      : undefined
+    const autoDeclineConflicts = typeof meta.autoDeclineConflicts === 'boolean' ? meta.autoDeclineConflicts : undefined
+    const allDay = isAllDay(due)
+    const itemTags = tagsByItem.get(item.id)
+    const availability: 'free' | 'busy' =
+      eventKind === 'focus' || eventKind === 'ooo' || meta.availability === 'busy' ? 'busy' : 'free'
     return {
       id: `item:${item.id}`,
       layer: 'due',
       title: item.title || 'Untitled',
       start: due,
-      end: null,
-      allDay: isAllDay(due),
+      end: !allDay && durMin ? due + durMin * 60_000 : null,
+      allDay,
       days: 1,
       workspace: item.context,
-      color: null,
+      color: calColor,
+      ...(coverMode ? { coverMode } : {}),
+      ...(item.priority > 0 ? { priority: item.priority } : {}),
+      ...(itemTags && itemTags.length > 0 ? { tags: itemTags } : {}),
+      ...(!allDay ? { availability } : {}),
+      ...(calendarId ? { calendarId } : {}),
+      ...(colorLabel ? { colorLabel } : {}),
+      ...(eventKind ? { eventKind } : {}),
+      ...(location ? { location } : {}),
+      ...(conferencingLink ? { conferencingLink } : {}),
+      ...(attachments && attachments.length > 0 ? { attachments } : {}),
+      ...(guests && guests.length > 0 ? { guests } : {}),
+      ...(autoDeclineConflicts !== undefined ? { autoDeclineConflicts } : {}),
       movable: locked === null,
       ...(locked ? { locked } : {}),
       state: done ? 'done' : isOverdue(due, now) ? 'late' : 'open',
       ref: { kind: 'item', id: item.id },
-      detail: item.type === 'card' ? column(item.context, item.status) : 'Task'
+      detail: item.type === 'card' ? column(item.context, item.status) : 'Task',
+      ...(item.body ? { notes: item.body } : {})
     }
   })
 }

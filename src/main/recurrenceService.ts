@@ -27,8 +27,21 @@ export function setRecurrenceSpawnHandler(handler: (() => void) | null): void {
 
 export function ruleFromRow(row: RecurrenceRow): RecurrenceRule | null {
   let byWeekday: unknown = []
+  let ext: { monthlyMode?: unknown; nthWeek?: unknown; nthWeekday?: unknown; count?: unknown } = {}
   try {
-    byWeekday = JSON.parse(row.by_weekday || '[]')
+    const parsed = JSON.parse(row.by_weekday || '[]')
+    if (Array.isArray(parsed)) {
+      byWeekday = parsed
+    } else if (parsed && typeof parsed === 'object') {
+      const o = parsed as Record<string, unknown>
+      byWeekday = Array.isArray(o.w) ? o.w : []
+      ext = {
+        monthlyMode: o.mm,
+        nthWeek: o.nw,
+        nthWeekday: o.nd,
+        count: o.c
+      }
+    }
   } catch {
     byWeekday = []
   }
@@ -37,7 +50,8 @@ export function ruleFromRow(row: RecurrenceRow): RecurrenceRule | null {
     interval: row.interval,
     byWeekday,
     startAt: row.start_at,
-    untilAt: row.until_at
+    untilAt: row.until_at,
+    ...ext
   })
 }
 
@@ -75,7 +89,14 @@ export function createRecurrence(input: CreateRecurrenceInput): RecurrenceRow | 
     priority: input.priority ?? 2,
     freq: rule.freq,
     interval: rule.interval,
-    by_weekday: JSON.stringify(rule.byWeekday),
+    by_weekday:
+      rule.monthlyMode === 'nthWeekday' || rule.count != null
+        ? JSON.stringify({
+            w: rule.byWeekday,
+            ...(rule.monthlyMode ? { mm: rule.monthlyMode, nw: rule.nthWeek, nd: rule.nthWeekday } : {}),
+            ...(rule.count != null ? { c: rule.count } : {})
+          })
+        : JSON.stringify(rule.byWeekday),
     start_at: rule.startAt,
     until_at: rule.untilAt,
     next_due: nextDue,

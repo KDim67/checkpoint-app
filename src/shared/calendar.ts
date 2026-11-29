@@ -24,6 +24,73 @@ export type CalendarRef =
   | { kind: 'commit'; workspace: string; hash: string }
   | { kind: 'event'; calendarId: string; uid: string }
 
+export type GuestRsvp = 'yes' | 'no' | 'maybe' | 'pending'
+
+export interface EventGuest {
+  name: string
+  email?: string
+  rsvp: GuestRsvp
+}
+
+export interface EventAttachment {
+  name: string
+  url?: string
+}
+
+export interface ColorLabel {
+  id: string
+  name: string
+  color: string
+}
+
+export interface CalendarCollection {
+  id: string
+  name: string
+  color: string
+  visible: boolean
+}
+
+export type EventKind = 'task' | 'event' | 'focus' | 'ooo'
+
+export interface WorkingHoursShift {
+  startHour: number
+  endHour: number
+}
+
+/** 0=Sun..6=Sat -> array of split shifts */
+export type WorkingHoursSchedule = Record<number, WorkingHoursShift[]>
+
+export type WorkingLocationType = 'office' | 'home' | 'custom'
+
+export interface WorkingLocationEntry {
+  type: WorkingLocationType
+  label?: string
+}
+
+export interface SpeedyMeetingsConfig {
+  enabled: boolean
+  mode: 'shorten' | 'buffer'
+  bufferMinutes: number
+}
+
+export interface TimezoneSlot {
+  zone: string
+  label?: string
+}
+
+export interface TrashedCalendarEntry {
+  id: string
+  title: string
+  context: string
+  type: 'card' | 'task'
+  status: string
+  priority: number
+  dueAt: number | null
+  body: string
+  metadata: string | null
+  deletedAt: number
+}
+
 export interface CalendarEntry {
   /** unique within one answer, for keys */
   id: string
@@ -37,8 +104,22 @@ export interface CalendarEntry {
   /** whole days an all-day entry covers, 1 for most */
   days: number
   workspace: string | null
-  /** a subscribed calendar's colour; the rest are coloured by layer or workspace */
+  /** a subscribed calendar's colour or card cover colour; the rest are coloured by layer or workspace */
   color: string | null
+  coverMode?: 'full' | 'header'
+  priority?: number
+  tags?: { id: string; name: string; color: string }[]
+  /** default timed tasks are 'free' unless explicitly marked 'busy' (or focus sessions) */
+  availability?: 'free' | 'busy'
+  calendarId?: string
+  colorLabel?: ColorLabel | null
+  eventKind?: EventKind
+  location?: string
+  conferencingLink?: string
+  attachments?: EventAttachment[]
+  guests?: EventGuest[]
+  autoDeclineConflicts?: boolean
+  declinedReason?: string
   /** only due cards and tasks; everything else is changed where it lives */
   movable: boolean
   /** why a due card can't be moved here, when its date belongs to a connected service */
@@ -194,4 +275,172 @@ export function formatDuration(ms: number): string {
   const m = minutes % 60
   if (h === 0) return `${m}m`
   return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+/** Short timezone abbreviation (e.g. EET, EST, PST) for multi-timezone headers & modals */
+export function formatTzAbbrev(zone?: string | null, at = new Date()): string {
+  try {
+    const resolved = zone && zone.trim() ? zone.trim() : Intl.DateTimeFormat().resolvedOptions().timeZone
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: resolved,
+      timeZoneName: 'short'
+    }).formatToParts(at)
+    const tz = parts.find(p => p.type === 'timeZoneName')?.value
+    if (tz) return tz
+  } catch {
+    // invalid timezone name falls back cleanly
+  }
+  return 'LOC'
+}
+
+/** Speedy Meetings & smart buffer duration adjustment */
+export function applySpeedyDuration(minutes: number, speedy?: SpeedyMeetingsConfig | null): number {
+  if (!speedy?.enabled || minutes <= 5) return minutes
+  if (speedy.mode === 'shorten') {
+    if (minutes === 30) return 25
+    if (minutes === 60) return 50
+    if (minutes > 30 && minutes % 30 === 0) return Math.max(5, minutes - 5 * Math.round(minutes / 30))
+    return Math.max(5, minutes - 5)
+  }
+  const buf = Math.max(1, Math.min(30, speedy.bufferMinutes || 5))
+  return Math.max(5, minutes - buf)
+}
+
+/** Simulate auto-decline status on events colliding with OOO or Focus blocks that enable auto-decline */
+export function applyAutoDeclineConflicts(entries: CalendarEntry[]): CalendarEntry[] {
+  const blockers = entries.filter(
+    e => (e.eventKind === 'ooo' || e.eventKind === 'focus') && e.autoDeclineConflicts && e.state !== 'done'
+  )
+  if (blockers.length === 0) return entries
+
+  const effectiveRange = (e: CalendarEntry): { start: number; end: number } => {
+    if (e.allDay) {
+      const first = entryDay(e)
+      const start = moment(new Date(first.year, first.month, first.day, 0, 0, 0, 0))
+      return { start, end: start + Math.max(1, e.days) * DAY_MS }
+    }
+    const end = e.end && e.end > e.start ? e.end : e.start + 30 * 60_000
+    return { start: e.start, end }
+  }
+
+  return entries.map(entry => {
+    if (entry.eventKind === 'ooo' || entry.eventKind === 'focus' || entry.state === 'done') return entry
+    const isMeeting = entry.eventKind === 'event' || (entry.guests && entry.guests.length > 0) || !entry.allDay
+    if (!isMeeting) return entry
+    const er = effectiveRange(entry)
+    for (const blocker of blockers) {
+      if (blocker.id === entry.id) continue
+      const br = effectiveRange(blocker)
+      if (er.start < br.end && br.start < er.end) {
+        return {
+          ...entry,
+          declinedReason: `Auto-declined: conflicts with ${blocker.title}`
+        }
+      }
+    }
+    return entry
+  })
+}
+
+export const DEFAULT_LOCAL_CALENDARS: CalendarCollection[] = [
+  { id: 'personal', name: 'Personal', color: '#3b82f6', visible: true },
+  { id: 'work', name: 'Work', color: '#10b981', visible: true },
+  { id: 'holidays', name: 'Holidays', color: '#f59e0b', visible: true }
+]
+
+export const DEFAULT_COLOR_LABELS: ColorLabel[] = [
+  { id: 'deep-work', name: 'Deep Work', color: '#8b5cf6' },
+  { id: 'meeting', name: 'Meeting', color: '#0ea5e9' },
+  { id: 'design', name: 'Design', color: '#ec4899' },
+  { id: 'admin', name: 'Admin', color: '#64748b' },
+  { id: 'urgent', name: 'Urgent', color: '#ef4444' }
+]
+
+export function defaultWorkingHours(startHour = 9, endHour = 17): WorkingHoursSchedule {
+  const shift: WorkingHoursShift = { startHour, endHour }
+  return {
+    0: [],
+    1: [{ ...shift }],
+    2: [{ ...shift }],
+    3: [{ ...shift }],
+    4: [{ ...shift }],
+    5: [{ ...shift }],
+    6: []
+  }
+}
+
+export interface CalendarSearchFilter {
+  query: string
+  calendarId: string
+  colorLabelId: string
+  participant: string
+  location: string
+  fromDate: string
+  toDate: string
+}
+
+export const EMPTY_SEARCH_FILTER: CalendarSearchFilter = {
+  query: '',
+  calendarId: '',
+  colorLabelId: '',
+  participant: '',
+  location: '',
+  fromDate: '',
+  toDate: ''
+}
+
+export function matchesCalendarSearch(entry: CalendarEntry, filter: CalendarSearchFilter): boolean {
+  const q = filter.query.trim().toLowerCase()
+  if (q) {
+    const hay = [
+      entry.title,
+      entry.detail ?? '',
+      entry.notes ?? '',
+      entry.location ?? '',
+      ...(entry.guests ?? []).map(g => `${g.name} ${g.email ?? ''}`)
+    ]
+      .join(' ')
+      .toLowerCase()
+    if (!hay.includes(q)) return false
+  }
+  if (filter.calendarId) {
+    if (filter.calendarId.startsWith('sub:')) {
+      const subId = filter.calendarId.slice(4)
+      if (entry.ref.kind !== 'event' || entry.ref.calendarId !== subId) return false
+    } else if (entry.calendarId !== filter.calendarId) {
+      return false
+    }
+  }
+  if (filter.colorLabelId && entry.colorLabel?.id !== filter.colorLabelId) return false
+  const p = filter.participant.trim().toLowerCase()
+  if (p) {
+    const guests = entry.guests ?? []
+    if (!guests.some(g => g.name.toLowerCase().includes(p) || (g.email?.toLowerCase().includes(p) ?? false))) {
+      return false
+    }
+  }
+  const loc = filter.location.trim().toLowerCase()
+  if (loc) {
+    const entryLoc = `${entry.location ?? ''} ${entry.detail ?? ''} ${entry.conferencingLink ?? ''}`.toLowerCase()
+    if (!entryLoc.includes(loc)) return false
+  }
+  if (filter.fromDate) {
+    const [y, m, d] = filter.fromDate.split('-').map(Number)
+    if (y && m && d) {
+      const fromMs = new Date(y, m - 1, d, 0, 0, 0, 0).getTime()
+      const eDay = entryDay(entry)
+      const entryStartMs = entry.allDay ? new Date(eDay.year, eDay.month, eDay.day, 0, 0, 0, 0).getTime() : entry.start
+      if (entryStartMs < fromMs) return false
+    }
+  }
+  if (filter.toDate) {
+    const [y, m, d] = filter.toDate.split('-').map(Number)
+    if (y && m && d) {
+      const toMs = new Date(y, m - 1, d, 23, 59, 59, 999).getTime()
+      const eDay = entryDay(entry)
+      const entryStartMs = entry.allDay ? new Date(eDay.year, eDay.month, eDay.day, 12, 0, 0, 0).getTime() : entry.start
+      if (entryStartMs > toMs) return false
+    }
+  }
+  return true
 }
