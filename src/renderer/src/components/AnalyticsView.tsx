@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useAppStore } from '../store/appStore'
 import type { AnalyticsData } from '../../../shared/types'
+import { defaultWorkingHours, type WorkingHoursSchedule } from '../../../shared/calendar'
 import * as analyticsApi from '../data/analytics'
+import * as calendarApi from '../data/calendar'
 import * as trackerApi from '../data/tracker'
+import { computeTimeInsights, type TimeInsightsSummary } from '../lib/calendarInsights'
+import { getJsonSetting } from '../lib/settings'
 import { LoadingRegion } from './ui/Skeleton'
 
 const ALLOCATION_COLORS = ['#10b981', '#1e45fc', '#f97316', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899', '#cdf12b']
@@ -110,7 +114,10 @@ export default function AnalyticsView() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const [activeTab, setActiveTab] = useState<'focus' | 'timeline'>('focus')
+  const [activeTab, setActiveTab] = useState<'focus' | 'timeline' | 'insights'>('focus')
+  const [insightsRange, setInsightsRange] = useState<'week' | 'month'>('week')
+  const [insightsData, setInsightsData] = useState<TimeInsightsSummary | null>(null)
+  const [insightsLoading, setInsightsLoading] = useState(false)
   const [timelineRange, setTimelineRange] = useState<'today' | 'yesterday' | 'week'>('today')
   const [timelineData, setTimelineData] = useState<{
     totalDurationMs: number
@@ -219,11 +226,53 @@ export default function AnalyticsView() {
     fetchData()
   }, [activeWorkspace, fetchData])
 
+  const fetchInsightsData = useCallback(async () => {
+    setInsightsLoading(true)
+    try {
+      const nowDate = new Date()
+      let from: number
+      let to: number
+      let label: string
+      if (insightsRange === 'week') {
+        const day = nowDate.getDay()
+        const mondayOffset = day === 0 ? -6 : 1 - day
+        const start = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() + mondayOffset, 0, 0, 0, 0)
+        const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7, 0, 0, 0, 0)
+        from = start.getTime()
+        to = end.getTime()
+        label = 'Current Week'
+      } else {
+        const start = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1, 0, 0, 0, 0)
+        const end = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 1, 0, 0, 0, 0)
+        from = start.getTime()
+        to = end.getTime()
+        label = nowDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+      }
+      const [res, schedule] = await Promise.all([
+        calendarApi.entries({
+          from,
+          to,
+          workspaces: activeWorkspace === 'all' ? null : [activeWorkspace],
+          layers: ['due', 'focus', 'events']
+        }),
+        getJsonSetting<WorkingHoursSchedule>('calendar_working_hours', defaultWorkingHours(9, 17))
+      ])
+      const entries = res.ok ? res.value.entries : []
+      setInsightsData(computeTimeInsights(entries, from, to, schedule, label))
+    } catch (err) {
+      console.error('Error computing time insights:', err)
+    } finally {
+      setInsightsLoading(false)
+    }
+  }, [insightsRange, activeWorkspace])
+
   useEffect(() => {
     if (activeTab === 'timeline') {
       fetchTimelineData()
+    } else if (activeTab === 'insights') {
+      fetchInsightsData()
     }
-  }, [activeTab, fetchTimelineData])
+  }, [activeTab, fetchTimelineData, fetchInsightsData])
 
   if (loading) {
     return (
@@ -752,40 +801,30 @@ export default function AnalyticsView() {
         border: '1px solid var(--color-surface-offset)',
         marginBottom: 'var(--space-1)'
       }}>
-        <button
-          onClick={() => setActiveTab('focus')}
-          style={{
-            background: activeTab === 'focus' ? 'var(--color-surface-elevated)' : 'transparent',
-            border: 'none',
-            color: activeTab === 'focus' ? 'var(--color-secondary)' : 'var(--color-text-muted)',
-            fontWeight: activeTab === 'focus' ? 'var(--weight-semibold)' : 'var(--weight-normal)',
-            padding: 'var(--space-2) var(--space-5)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 'var(--text-sm)',
-            cursor: 'pointer',
-            transition: 'all 150ms ease',
-            boxShadow: activeTab === 'focus' ? 'var(--shadow-sm)' : 'none'
-          }}
-        >
-          Focus Sessions
-        </button>
-        <button
-          onClick={() => setActiveTab('timeline')}
-          style={{
-            background: activeTab === 'timeline' ? 'var(--color-surface-elevated)' : 'transparent',
-            border: 'none',
-            color: activeTab === 'timeline' ? 'var(--color-secondary)' : 'var(--color-text-muted)',
-            fontWeight: activeTab === 'timeline' ? 'var(--weight-semibold)' : 'var(--weight-normal)',
-            padding: 'var(--space-2) var(--space-5)',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 'var(--text-sm)',
-            cursor: 'pointer',
-            transition: 'all 150ms ease',
-            boxShadow: activeTab === 'timeline' ? 'var(--shadow-sm)' : 'none'
-          }}
-        >
-          Activity Timeline
-        </button>
+        {([
+          { id: 'focus', label: 'Focus Sessions' },
+          { id: 'timeline', label: 'Activity Timeline' },
+          { id: 'insights', label: 'Time Insights' }
+        ] as const).map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            style={{
+              background: activeTab === tab.id ? 'var(--color-surface-elevated)' : 'transparent',
+              border: 'none',
+              color: activeTab === tab.id ? 'var(--color-secondary)' : 'var(--color-text-muted)',
+              fontWeight: activeTab === tab.id ? 'var(--weight-semibold)' : 'var(--weight-normal)',
+              padding: 'var(--space-2) var(--space-5)',
+              borderRadius: 'var(--radius-sm)',
+              fontSize: 'var(--text-sm)',
+              cursor: 'pointer',
+              transition: 'all 150ms ease',
+              boxShadow: activeTab === tab.id ? 'var(--shadow-sm)' : 'none'
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {activeTab === 'focus' ? (
@@ -1283,8 +1322,102 @@ export default function AnalyticsView() {
         </div>
       </div>
       </>
-      ) : (
+      ) : activeTab === 'timeline' ? (
         renderTimelineView()
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="text-sm-semibold">{insightsData?.rangeLabel ?? 'Time Insights'}</div>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {(['week', 'month'] as const).map(r => (
+                <button
+                  key={r}
+                  type="button"
+                  className="renewal-filter"
+                  aria-pressed={insightsRange === r}
+                  onClick={() => setInsightsRange(r)}
+                >
+                  {r === 'week' ? 'Visible Week' : 'Visible Month'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {insightsLoading || !insightsData ? (
+            <div className="analytics-card panel"><div className="text-muted">Computing calendar insights…</div></div>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: 'var(--space-4)' }}>
+                {[
+                  { icon: <IconClock />, bg: 'rgba(14, 165, 233, 0.14)', color: '#0ea5e9', val: `${insightsData.meetingHours}h`, sub: `Meetings (${insightsData.oneOnOneHours}h 1:1 · ${insightsData.groupMeetingHours}h group)` },
+                  { icon: <IconFocus />, bg: 'rgba(139, 92, 246, 0.14)', color: '#8b5cf6', val: `${insightsData.focusHours}h`, sub: 'Focus Time' },
+                  { icon: <IconHourglass />, bg: 'rgba(16, 185, 129, 0.14)', color: '#10b981', val: `${insightsData.unscheduledHours}h`, sub: `Unscheduled (${insightsData.workingHoursTotal}h work cap)` }
+                ].map((k, idx) => (
+                  <div key={idx} className="analytics-card row-lg">
+                    <div style={{ padding: 'var(--space-2)', borderRadius: 'var(--radius-md)', background: k.bg, color: k.color }}>{k.icon}</div>
+                    <div>
+                      <div className="kpi-value">{k.val}</div>
+                      <div className="text-hint-sub">{k.sub}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid-cards">
+                <div className="analytics-card col-lg">
+                  <div className="row">
+                    <IconTag style={{ color: 'var(--color-primary)' }} />
+                    <span className="text-sm-semibold">Hours by Color Label</span>
+                  </div>
+                  {insightsData.byColorLabel.length === 0 ? (
+                    <div className="empty-panel">No timed events in this period yet.</div>
+                  ) : (
+                    <div className="col-md">
+                      {insightsData.byColorLabel.map(item => (
+                        <div key={item.id} className="col-4px">
+                          <div className="row-caption-xs">
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'var(--weight-medium)' }}>
+                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: item.color }} />
+                              {item.name}
+                            </span>
+                            <span className="text-muted">{item.hours}h ({item.pct}%)</span>
+                          </div>
+                          <div style={{ height: '7px', width: '100%', background: 'var(--color-surface-2)', borderRadius: '4px', overflow: 'hidden' }}>
+                            <div style={{ height: '100%', width: `${item.pct}%`, background: item.color, borderRadius: '4px' }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="analytics-card col-lg">
+                  <div className="row">
+                    <IconChart style={{ color: 'var(--color-secondary)' }} />
+                    <span className="text-sm-semibold">Top Collaborators</span>
+                  </div>
+                  {insightsData.topCollaborators.length === 0 ? (
+                    <div className="empty-panel">Add guests to calendar events to track meeting time with collaborators.</div>
+                  ) : (
+                    <div className="col-md">
+                      {insightsData.topCollaborators.map(c => (
+                        <div key={c.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'var(--color-surface-2)', borderRadius: 'var(--radius-sm)' }}>
+                          <div>
+                            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600 }}>{c.name}</div>
+                            {c.email && <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)' }}>{c.email}</div>}
+                          </div>
+                          <div style={{ textAlign: 'right', fontSize: 'var(--text-xs)' }}>
+                            <strong>{c.hours}h</strong> <span className="text-muted">({c.meetings} {c.meetings === 1 ? 'mtg' : 'mtgs'})</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       )}
       </div>
     </div>
