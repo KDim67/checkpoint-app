@@ -6,10 +6,9 @@
     // vite bundles the renderer, and some packages publish their types only through package exports
     "moduleResolution": "bundler",
     "strict": true,
-    "baseUrl": ".",
     "paths": {
-      "@shared/*": ["src/shared/*"],
-      "@renderer/*": ["src/renderer/src/*"]
+      "@shared/*": ["./src/shared/*"],
+      "@renderer/*": ["./src/renderer/src/*"]
     }
   }
 }
