@@ -3912,6 +3912,35 @@ html[data-overlay] body {
   color: var(--color-text-inverted);
 }
 
+.collab-panel-secondary {
+  background: var(--color-surface-offset);
+  color: var(--color-text-base);
+  border: 1px solid var(--color-surface-offset);
+}
+
+.collab-panel-secondary:hover {
+  border-color: var(--color-balance);
+  background: var(--color-surface-2);
+}
+
+.collab-follow-stop {
+  background: var(--color-surface-offset);
+  border: 1px solid var(--color-surface-offset);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-base);
+  cursor: pointer;
+  margin-left: 4px;
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+
+.collab-follow-stop:hover {
+  border-color: var(--color-balance);
+  background: var(--color-surface-2);
+}
+
 .collab-panel-remove:hover {
   color: var(--color-warning);
 }

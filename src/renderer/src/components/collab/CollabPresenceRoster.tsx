@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from 'react'
 import { peerPresenceColor } from '../../../../shared/collabProtocol'
+import { getTextColorForBackground } from '../../lib/contrast'
+
+const VIEW_LABELS: Record<string, string> = {
+  wall: 'Wall',
+  kanban: 'Kanban',
+  backlog: 'Backlog',
+  notes: 'Notes',
+  focus: 'Focus',
+  calendar: 'Calendar',
+  analytics: 'Analytics',
+  gamedev: 'Game Dev'
+}
 
 export interface CollabPresenceMember {
   id: string
@@ -110,9 +122,8 @@ export default function CollabPresenceRoster({
           (Boolean(eventFollowingName) && Boolean(member.name) && eventFollowingName?.trim().toLowerCase() === member.name.trim().toLowerCase())
         const color = peerPresenceColor(member.id)
         const initials = getInitials(member.name)
-        const viewName = peerViews[member.id]
-          ? (peerViews[member.id] === 'wall' ? 'Wall' : peerViews[member.id] === 'kanban' ? 'Kanban' : peerViews[member.id])
-          : null
+        const rawView = peerViews[member.id]
+        const viewName = rawView ? (VIEW_LABELS[rawView] ?? rawView) : null
         const activity = peerActivities[member.id]
         const locationParts = [viewName, activity].filter(Boolean)
         const locationStr = locationParts.length > 0 ? ` (${locationParts.join(' · ')})` : ''
@@ -148,13 +159,13 @@ export default function CollabPresenceRoster({
                 height: '26px',
                 borderRadius: '50%',
                 background: color,
-                color: '#ffffff',
+                color: getTextColorForBackground(color),
                 fontSize: 'var(--text-xs)',
                 fontWeight: 700,
-                border: isFollowing ? '2px solid #ffffff' : '2px solid var(--color-surface-elevated, #24292e)',
+                border: isFollowing ? '2px solid var(--color-text-base)' : '2px solid var(--color-surface-1)',
                 boxShadow: isFollowing
-                  ? `0 0 0 2px ${color}, 0 2px 6px rgba(0,0,0,0.3)`
-                  : '0 1px 3px rgba(0,0,0,0.15)',
+                  ? `0 0 0 2px ${color}, var(--shadow-sm)`
+                  : 'var(--shadow-sm)',
                 cursor: 'pointer',
                 padding: 0,
                 userSelect: 'none',

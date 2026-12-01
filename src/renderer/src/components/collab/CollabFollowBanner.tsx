@@ -14,6 +14,9 @@ function formatViewName(view?: string): string {
     case 'backlog': return 'Backlog'
     case 'notes': return 'Notes'
     case 'focus': return 'Focus'
+    case 'calendar': return 'Calendar'
+    case 'analytics': return 'Analytics'
+    case 'gamedev': return 'Game Dev'
     default: return view.charAt(0).toUpperCase() + view.slice(1)
   }
 }
@@ -33,14 +36,14 @@ export default function CollabFollowBanner({ followingPeer, onStop }: CollabFoll
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        padding: '5px 14px',
-        background: 'var(--color-surface-elevated, #24292e)',
+        padding: '5px 12px',
+        background: 'var(--color-surface-elevated)',
         border: `1.5px solid ${followingPeer.color}`,
-        borderRadius: 'var(--radius-full, 9999px)',
-        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.35)',
-        color: 'var(--color-text-base, #ffffff)',
-        fontSize: '12px',
-        fontWeight: 600,
+        borderRadius: 'var(--radius-full)',
+        boxShadow: 'var(--shadow-lg)',
+        color: 'var(--color-text-base)',
+        fontSize: 'var(--text-xs)',
+        fontWeight: 'var(--weight-semibold)',
         pointerEvents: 'auto',
         animation: 'dropdown-in 150ms var(--ease-enter)'
       }}
@@ -58,26 +61,16 @@ export default function CollabFollowBanner({ followingPeer, onStop }: CollabFoll
         }}
       />
       <span>
-        Following <strong>{followingPeer.name}</strong> ({formatViewName(followingPeer.view)})
+        Following <strong>{followingPeer.name}</strong> ({formatViewName(followingPeer.view)}
+        {followingPeer.activity ? ` · ${followingPeer.activity}` : ''})
       </span>
-      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted, #8b949e)', fontWeight: 400 }}>
+      <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', fontWeight: 'var(--weight-normal)' }}>
         · Esc to stop
       </span>
       <button
         type="button"
         onClick={onStop}
-        style={{
-          background: 'var(--color-surface-offset, rgba(255, 255, 255, 0.12))',
-          border: '1px solid var(--color-surface-offset, rgba(255, 255, 255, 0.15))',
-          borderRadius: 'var(--radius-sm, 4px)',
-          padding: '2px 8px',
-          fontSize: 'var(--text-xs)',
-          fontWeight: 600,
-          color: 'var(--color-text-base, #ffffff)',
-          cursor: 'pointer',
-          marginLeft: '4px',
-          transition: 'background 150ms ease'
-        }}
+        className="collab-follow-stop"
         title="Stop following (Escape)"
       >
         Stop

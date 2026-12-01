@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore, type ActiveView } from '../store/appStore'
 import { useCollab } from '../context/CollabContext'
-import { useToast } from '../components/ui/Toast'
+import { ToastContext } from '../components/ui/toastContext'
 import { defaultViewEnabledMap, readViewFeatures, VIEW_FEATURES, type ViewEnabledMap } from './features'
 import type { PeerViewMessage, PeerCursorMessage } from '../../../shared/collabProtocol'
 import { peerPresenceColor } from '../../../shared/collabProtocol'
@@ -22,7 +22,7 @@ export function useCollabFollow() {
   const setView = useAppStore(s => s.setView)
   const activeWorkspace = useAppStore(s => s.activeWorkspace)
   const collab = useCollab()
-  const { toast } = useToast()
+  const toast = useContext(ToastContext)?.toast
 
   const enabledViewsRef = useRef<ViewEnabledMap>(defaultViewEnabledMap())
   const blockedToastRef = useRef<string | null>(null)
@@ -49,7 +49,7 @@ export function useCollabFollow() {
       const noticeKey = `${peerName || ''}:${view}`
       if (blockedToastRef.current !== noticeKey) {
         blockedToastRef.current = noticeKey
-        toast(
+        toast?.(
           `Cannot go to ${label}${peerName ? ` (${peerName} is there)` : ''} because you have that tab disabled.`,
           { id: 'collab-follow-disabled-tab', type: 'warning', duration: 4000 }
         )

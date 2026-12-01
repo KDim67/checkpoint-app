@@ -3,6 +3,7 @@ import { useAppStore } from '../../store/appStore'
 import { useToast } from '../ui/Toast'
 import { authorLabel, DISPLAY_NAME_MAX } from '@shared/identity'
 import { CODE_EXAMPLE, parseInternetCode } from '@shared/internetPairing'
+import { peerPresenceColor } from '../../../../shared/collabProtocol'
 import HeaderBtn from './HeaderBtn'
 import type { CollabSession } from './useCollabSession'
 
@@ -18,6 +19,8 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
 
   const [followingPeerId, setFollowingPeerId] = useState<string | null>(null)
   const [followingPeerName, setFollowingPeerName] = useState<string | null>(null)
+  const [copiedCode, setCopiedCode] = useState(false)
+  const [peerLocations, setPeerLocations] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const handleFollowingChanged = (e: Event) => {
@@ -25,8 +28,19 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
       setFollowingPeerId(detail ? detail.followingPeerId : null)
       setFollowingPeerName(detail?.name ?? null)
     }
+    const handlePeerView = (e: Event) => {
+      const detail = (e as CustomEvent<{ peerId?: string; view?: string; activity?: string }>).detail
+      const peerId = detail?.peerId
+      if (!peerId || !detail.view) return
+      const text = detail.activity ? `${detail.view} · ${detail.activity}` : detail.view
+      setPeerLocations(prev => ({ ...prev, [peerId]: text }))
+    }
     window.addEventListener('collab-following-changed', handleFollowingChanged)
-    return () => window.removeEventListener('collab-following-changed', handleFollowingChanged)
+    window.addEventListener('collab-peer-view', handlePeerView)
+    return () => {
+      window.removeEventListener('collab-following-changed', handleFollowingChanged)
+      window.removeEventListener('collab-peer-view', handlePeerView)
+    }
   }, [])
 
   useEffect(() => {
@@ -35,9 +49,16 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
         setPopoverOpen(false)
       }
     }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && session.popoverOpen) setPopoverOpen(false)
+    }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [setPopoverOpen])
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', handler)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [setPopoverOpen, session.popoverOpen])
 
   return (
     <div className="relative" ref={collabPopoverRef}>
@@ -78,7 +99,9 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
             border: '1px solid var(--color-surface-offset)',
             borderRadius: 'var(--radius-lg)',
             boxShadow: 'var(--shadow-xl)',
-            width: '280px',
+            width: '308px',
+            maxHeight: 'calc(100vh - 72px)',
+            overflowY: 'auto',
             padding: 'var(--space-4)',
             display: 'flex',
             flexDirection: 'column',
@@ -194,13 +217,11 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                     onClick={() => {
                       session.host('readonly')
                     }}
+                    className="collab-panel-secondary"
                     style={{
                       flex: 1,
                       fontSize: 'var(--text-xs)',
                       fontWeight: 'var(--weight-semibold)',
-                      background: 'var(--color-surface-offset)',
-                      color: 'var(--color-text-base)',
-                      border: '1px solid var(--color-surface-offset)',
                       padding: '6px 0',
                       borderRadius: 'var(--radius-md)',
                       cursor: 'pointer',
@@ -226,13 +247,18 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                     autoComplete="off"
                     value={session.joinCode}
                     onChange={e => session.setJoinCode(e.target.value.toUpperCase())}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && joinable) session.join(session.joinCode)
+                    }}
                     style={{
                       flex: 1,
-                      background: 'var(--color-surface-offset)',
+                      background: 'var(--color-surface-2)',
                       border: '1px solid var(--color-surface-offset)',
                       borderRadius: 'var(--radius-md)',
-                      padding: '4px 8px',
+                      padding: '5px 8px',
                       fontSize: 'var(--text-xs)',
+                      fontFamily: 'monospace',
+                      letterSpacing: '0.04em',
                       color: 'var(--color-text-base)'
                     }}
                   />
@@ -245,7 +271,7 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                       fontSize: 'var(--text-xs)',
                       fontWeight: 'var(--weight-semibold)',
                       background: !joinable ? 'var(--color-surface-offset)' : 'var(--color-secondary)',
-                      color: !joinable ? 'var(--color-text-muted)' : '#fff',
+                      color: !joinable ? 'var(--color-text-muted)' : 'var(--color-text-inverted)',
                       border: 'none',
                       padding: '0 var(--space-3)',
                       borderRadius: 'var(--radius-md)',
@@ -301,17 +327,38 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                 {session.code && (
                   <div className="row-between">
                     <span className="text-caption">Passcode:</span>
-                    <span
+                    <button
+                      type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(session.code)
+                        void navigator.clipboard.writeText(session.code)
+                        setCopiedCode(true)
+                        setTimeout(() => setCopiedCode(false), 1500)
                         toast('Passcode copied to clipboard')
                       }}
-                      style={{ fontSize: '12px', fontFamily: 'monospace', fontWeight: 'var(--weight-bold)', color: 'var(--color-secondary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                      style={{
+                        fontSize: 'var(--text-xs)',
+                        fontFamily: 'monospace',
+                        letterSpacing: '0.06em',
+                        fontWeight: 'var(--weight-bold)',
+                        color: 'var(--color-secondary)',
+                        background: 'var(--color-surface-2)',
+                        border: '1px solid var(--color-surface-offset)',
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '2px 7px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px'
+                      }}
                       title="Click to copy passcode"
                     >
-                      {session.code}
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    </span>
+                      <span>{session.code}</span>
+                      {copiedCode ? (
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                      ) : (
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                      )}
+                    </button>
                   </div>
                 )}
 
@@ -324,25 +371,37 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                   </span>
                   {session.roster.length === 0 ? (
                     <span className="text-caption-faint">
-                      Nobody yet
+                      Waiting for someone to join with the code…
                     </span>
                   ) : (
                     session.roster.map(member => {
                       const isFollowing = (followingPeerId !== null && followingPeerId === member.id) ||
                         (Boolean(followingPeerName) && Boolean(member.name) && followingPeerName?.trim().toLowerCase() === member.name.trim().toLowerCase())
+                      const peerColor = peerPresenceColor(member.id)
+                      const peerWhere = peerLocations[member.id]
 
                       return (
                         <div key={member.id} className="row-between" style={{ gap: 'var(--space-2)' }}>
-                          <span style={{
-                            fontSize: 'var(--text-xs)',
-                            fontWeight: 'var(--weight-semibold)',
-                            color: 'var(--color-text-base)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap'
-                          }}>
-                            {authorLabel(member.name)}
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+                            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: peerColor, flexShrink: 0 }} aria-hidden="true" />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{
+                                fontSize: 'var(--text-xs)',
+                                fontWeight: 'var(--weight-semibold)',
+                                color: 'var(--color-text-base)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                {authorLabel(member.name)}
+                              </div>
+                              {peerWhere && (
+                                <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {peerWhere}
+                                </div>
+                              )}
+                            </div>
+                          </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: 'auto', flexShrink: 0 }}>
                             <button
                               type="button"
@@ -382,7 +441,7 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                                 borderRadius: 'var(--radius-sm)',
                                 padding: '1px 6px',
                                 fontSize: 'var(--text-2xs)',
-                                color: isFollowing ? '#ffffff' : 'var(--color-text-muted)',
+                                color: isFollowing ? 'var(--color-text-inverted)' : 'var(--color-text-muted)',
                                 fontWeight: isFollowing ? 'var(--weight-bold)' : 'normal',
                                 cursor: 'pointer',
                                 transition: 'all 0.15s ease'
@@ -419,9 +478,12 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
                 <div style={{ height: '1px', background: 'var(--color-surface-1)', margin: '4px 0' }} />
 
                 <div className="col-2px">
-                  <span className="text-micro-faint">Status Logs:</span>
+                  <span className="text-micro-faint" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: session.elsewhere ? 'var(--color-warning)' : 'var(--color-secondary)' }} aria-hidden="true" />
+                    Connection
+                  </span>
                   <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {session.progress}
+                    {session.progress || (session.isHost ? 'Ready to share' : 'Connected')}
                   </span>
                 </div>
               </div>
