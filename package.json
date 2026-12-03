@@ -98,7 +98,7 @@
     "remark-gfm": "^4.0.1",
     "simple-icons": "16.39.0",
     "three": "0.187.0",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "vite": "^6.4.6",
     "vitest": "^4.1.12",
     "zustand": "5.1.0"
