@@ -130,6 +130,8 @@ export interface CalendarEntry {
   detail: string | null
   /** an event's description, shown when it is opened */
   notes?: string
+  /** reminder offsets in minutes before due/start */
+  reminders?: number[]
 }
 
 export interface CalendarQuery {

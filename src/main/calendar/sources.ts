@@ -114,6 +114,17 @@ export function dueEntries(range: Range, workspaces: string[] | null, now: numbe
       ? (meta.guests as EventGuest[]).filter(g => g && typeof g.name === 'string')
       : undefined
     const autoDeclineConflicts = typeof meta.autoDeclineConflicts === 'boolean' ? meta.autoDeclineConflicts : undefined
+    const reminderSet = new Set<number>()
+    if (Array.isArray(meta.reminders)) {
+      for (const v of meta.reminders) {
+        const n = Math.floor(Number(v))
+        if (Number.isFinite(n) && n >= 0 && n <= 10_080) reminderSet.add(n)
+      }
+    }
+    if (typeof meta.reminderMinutes === 'number' && Number.isFinite(meta.reminderMinutes) && meta.reminderMinutes >= 0) {
+      reminderSet.add(Math.min(Math.floor(meta.reminderMinutes), 10_080))
+    }
+    const reminders = reminderSet.size > 0 ? [...reminderSet].sort((a, b) => a - b) : undefined
     const allDay = isAllDay(due)
     const itemTags = tagsByItem.get(item.id)
     const availability: 'free' | 'busy' =
@@ -145,7 +156,8 @@ export function dueEntries(range: Range, workspaces: string[] | null, now: numbe
       state: done ? 'done' : isOverdue(due, now) ? 'late' : 'open',
       ref: { kind: 'item', id: item.id },
       detail: item.type === 'card' ? column(item.context, item.status) : 'Task',
-      ...(item.body ? { notes: item.body } : {})
+      ...(item.body ? { notes: item.body } : {}),
+      ...(reminders ? { reminders } : {})
     }
   })
 }

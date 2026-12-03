@@ -721,7 +721,9 @@ export default function CalendarView(): React.JSX.Element {
     const itemId = entry.ref.id
     const dbPatch: Record<string, unknown> = {}
     if (patch.notes !== undefined) dbPatch.body = patch.notes
-    if (patch.allDay) {
+    if (patch.dueAt !== undefined) {
+      dbPatch.due_at = patch.dueAt
+    } else if (patch.allDay) {
       dbPatch.due_at = allDay(entryDay(entry))
     } else if (patch.timeStr) {
       const [hh, mm] = patch.timeStr.split(':').map(Number)
@@ -733,6 +735,7 @@ export default function CalendarView(): React.JSX.Element {
     const touchesMeta =
       patch.color !== undefined ||
       patch.reminderMinutes !== undefined ||
+      patch.reminders !== undefined ||
       patch.availability !== undefined ||
       patch.calendarId !== undefined ||
       patch.colorLabel !== undefined ||
@@ -762,8 +765,15 @@ export default function CalendarView(): React.JSX.Element {
           meta.cover = { type: 'color', value: patch.color, size: prevSize }
         }
       }
-      if (patch.reminderMinutes === null) delete meta.reminderMinutes
-      else if (patch.reminderMinutes !== undefined) meta.reminderMinutes = patch.reminderMinutes
+      if (patch.reminders !== undefined) {
+        if (patch.reminders.length > 0) meta.reminders = patch.reminders
+        else delete meta.reminders
+        delete meta.reminderMinutes
+      } else if (patch.reminderMinutes === null) {
+        delete meta.reminderMinutes
+      } else if (patch.reminderMinutes !== undefined) {
+        meta.reminderMinutes = patch.reminderMinutes
+      }
       if (patch.availability !== undefined) meta.availability = patch.availability
       if (patch.calendarId !== undefined) meta.calendarId = patch.calendarId
       if (patch.colorLabel === null) delete meta.colorLabel
@@ -783,6 +793,20 @@ export default function CalendarView(): React.JSX.Element {
     await itemsApi.updateItem(itemId, dbPatch as Parameters<typeof itemsApi.updateItem>[1])
     toast(`Updated "${entry.title}"`)
     void load()
+  }
+
+  const startFocusForEntry = (entry: CalendarEntry): void => {
+    if (entry.ref.kind !== 'item') return
+    const store = useAppStore.getState()
+    if (entry.workspace && entry.workspace !== activeWorkspace) {
+      store.setWorkspace(entry.workspace)
+    }
+    const mins = !entry.allDay && entry.end && entry.end > entry.start
+      ? Math.round((entry.end - entry.start) / 60_000)
+      : null
+    store.setPreselectedTaskId(entry.ref.id)
+    store.setPreselectedFocusMinutes(mins)
+    setView('focus')
   }
 
   const duplicateCalendarItem = async (entry: CalendarEntry): Promise<void> => {
@@ -1261,6 +1285,7 @@ export default function CalendarView(): React.JSX.Element {
             onDuplicate={duplicateCalendarItem}
             onReschedule={reschedulePreset}
             onOpenSource={openEntrySource}
+            onStartFocus={startFocusForEntry}
             onDelete={deleteCalendarItem}
           />
         )}

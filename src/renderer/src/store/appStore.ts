@@ -56,6 +56,7 @@ interface AppState {
   selectedItemId: string | null
   // preselected task for the pomodoro
   preselectedTaskId: string | null
+  preselectedFocusMinutes: number | null
   /** consumed and cleared by NotesView on mount */
   pendingNoteTitle: string | null
   /** consumed and cleared by CheatsheetsView */
@@ -105,6 +106,7 @@ interface AppState {
   setAvailableWorkspaces: (slugs: string[]) => void
   setWorkspaceList: (list: WorkspaceEntry[]) => void
   setPreselectedTaskId: (id: string | null) => void
+  setPreselectedFocusMinutes: (minutes: number | null) => void
   setPendingNoteTitle: (title: string | null) => void
   setPendingCheatsheetName: (name: string | null) => void
   setPendingViewId: (id: string | null) => void
@@ -148,6 +150,7 @@ export const useAppStore = create<AppState>()(
     rightPanelContent: null,
     selectedItemId: null,
     preselectedTaskId: null,
+    preselectedFocusMinutes: null,
     pendingNoteTitle: null,
     pendingCheatsheetName: null,
     pendingViewId: null,
@@ -350,6 +353,11 @@ export const useAppStore = create<AppState>()(
     setPreselectedTaskId: (id: string | null) =>
       set(state => {
         state.preselectedTaskId = id
+      }),
+
+    setPreselectedFocusMinutes: (minutes: number | null) =>
+      set(state => {
+        state.preselectedFocusMinutes = minutes
       }),
 
     setPendingNoteTitle: (title: string | null) =>

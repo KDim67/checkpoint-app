@@ -1,8 +1,10 @@
 import React, { useState } from 'react'
-import { Ban, Calendar, Check, CheckSquare, Copy, ExternalLink, Kanban, Link2, MapPin, Paperclip, Trash2, Users, X } from 'lucide-react'
+import { Ban, Calendar, Check, CheckSquare, Copy, ExternalLink, Kanban, Link2, MapPin, Paperclip, Timer, Trash2, Users, X } from 'lucide-react'
 import Popover from './Popover'
 import EntryChip from './EntryChip'
 import { useCalendarActions } from './actions'
+import DueDateField from '../ui/DueDateField'
+import RemindersField from '../ui/RemindersField'
 import {
   formatDuration,
   formatTzAbbrev,
@@ -14,18 +16,8 @@ import {
   type EventKind,
   type GuestRsvp
 } from '../../../../shared/calendar'
-import { DAY_MS } from '../../../../shared/dueDate'
+import { DAY_MS, isAllDay } from '../../../../shared/dueDate'
 import { WORKSPACE_COLORS } from '../../lib/createWorkspace'
-
-const REMINDER_OPTIONS = [
-  { value: -1, label: 'Default reminder' },
-  { value: 0, label: 'At due time' },
-  { value: 5, label: '5 min before' },
-  { value: 15, label: '15 min before' },
-  { value: 30, label: '30 min before' },
-  { value: 60, label: '1 hour before' },
-  { value: 1440, label: '1 day before' }
-]
 
 const LAYER_NAME: Record<CalendarEntry['layer'], string> = {
   due: 'Due',
@@ -54,11 +46,13 @@ function whenOf(entry: CalendarEntry): string {
 }
 
 export interface EntryDetailsPatch {
+  dueAt?: number | null
   timeStr?: string
   allDay?: boolean
   color?: string | null
   notes?: string
   reminderMinutes?: number | null
+  reminders?: number[]
   availability?: 'free' | 'busy'
   calendarId?: string
   colorLabel?: ColorLabel | null
@@ -86,6 +80,7 @@ interface Props {
   onDuplicate?: (entry: CalendarEntry) => Promise<void>
   onReschedule?: (entry: CalendarEntry, preset: 'today' | 'tomorrow' | 'next-week') => Promise<void>
   onOpenSource?: (entry: CalendarEntry) => void
+  onStartFocus?: (entry: CalendarEntry) => void
   onDelete?: (entry: CalendarEntry) => Promise<void>
 }
 
@@ -231,6 +226,7 @@ export function EntryDetails({
   onDuplicate,
   onReschedule,
   onOpenSource,
+  onStartFocus,
   onDelete
 }: Props): React.JSX.Element {
   const [title, setTitle] = useState(entry.title)
@@ -239,6 +235,8 @@ export function EntryDetails({
   const [conferencingLink, setConferencingLink] = useState(entry.conferencingLink ?? '')
   const [guestDraft, setGuestDraft] = useState('')
   const [attachmentDraft, setAttachmentDraft] = useState('')
+  const [dueAt, setDueAt] = useState<number | null>(entry.start)
+  const [reminders, setReminders] = useState<number[]>(entry.reminders ?? [])
   const [timeStr, setTimeStr] = useState(() => {
     if (entry.allDay) return ''
     const d = new Date(entry.start)
@@ -290,36 +288,39 @@ export function EntryDetails({
         {entry.detail && entry.layer !== 'events' && <div className="text-sub">{entry.detail}</div>}
         {isItem && onUpdateDetails ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '6px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '6px', alignItems: 'center' }}>
+            <DueDateField
+              value={dueAt}
+              disabled={busy || !entry.movable}
+              onChange={next => {
+                setDueAt(next)
+                if (next === null || isAllDay(next)) {
+                  setTimeStr('')
+                } else {
+                  const d = new Date(next)
+                  setTimeStr(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)
+                }
+                void onUpdateDetails(entry, { dueAt: next })
+              }}
+            />
+
+            <div className="row-4px" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <input
                 type="time"
                 aria-label="Due time"
                 className="cal-input"
                 style={{ width: 'auto', padding: '3px 6px' }}
                 value={timeStr}
-                disabled={busy}
+                disabled={busy || !entry.movable}
                 onChange={e => {
                   setTimeStr(e.target.value)
                   if (e.target.value) void onUpdateDetails(entry, { timeStr: e.target.value, allDay: false })
                 }}
               />
-              <select
-                aria-label="Reminder"
-                className="cal-input cal-select"
-                defaultValue="-1"
-                disabled={busy}
-                onChange={e => {
-                  const val = Number(e.target.value)
-                  void onUpdateDetails(entry, { reminderMinutes: val < 0 ? null : val })
-                }}
-              >
-                {REMINDER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
               {!entry.allDay && (
                 <button
                   type="button"
                   className="renewal-filter"
-                  disabled={busy}
+                  disabled={busy || !entry.movable}
                   onClick={() => { setTimeStr(''); void onUpdateDetails(entry, { allDay: true }) }}
                 >
                   All day
@@ -338,6 +339,15 @@ export function EntryDetails({
                 </button>
               )}
             </div>
+
+            <RemindersField
+              reminders={reminders}
+              disabled={busy}
+              onChange={next => {
+                setReminders(next)
+                void onUpdateDetails(entry, { reminders: next })
+              }}
+            />
 
             <EventClassifyFields
               eventKind={entry.eventKind ?? 'task'}
@@ -522,6 +532,16 @@ export function EntryDetails({
               onClick={() => { setBusy(true); void onToggleDone(entry).finally(() => { setBusy(false); onClose() }) }}
             >
               <span className="row-4px"><Check size={13} aria-hidden="true" />{isDone ? 'Reopen' : 'Mark done'}</span>
+            </button>
+          )}
+          {isItem && onStartFocus && entry.eventKind === 'focus' && !isDone && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={busy}
+              onClick={() => { onStartFocus(entry); onClose() }}
+            >
+              <span className="row-4px"><Timer size={13} aria-hidden="true" />Start Focus</span>
             </button>
           )}
           {onOpenSource && isItem && (
