@@ -164,8 +164,13 @@ export function useCollabSession() {
         toast('Sharing stopped: the connection closed')
       },
       onError: (err) => {
+        if (collabCoordinatorRef.current === coord) {
+          coord.cleanup()
+          collabCoordinatorRef.current = null
+        }
         setCollabProgress(`Error: ${errorMessage(err)}`)
         setCollabActive(false)
+        setCollabRoster([])
         toast(`Sharing stopped: ${errorMessage(err)}`)
       },
       displayName,
@@ -211,8 +216,13 @@ export function useCollabSession() {
         toast('Sharing stopped: the host closed the connection')
       },
       onError: (err) => {
+        if (collabCoordinatorRef.current === coord) {
+          coord.cleanup()
+          collabCoordinatorRef.current = null
+        }
         setCollabProgress(`Error: ${errorMessage(err)}`)
         setCollabActive(false)
+        setCollabRoster([])
         toast(`Sharing stopped: ${errorMessage(err)}`)
       },
       onRoster: setCollabRoster,

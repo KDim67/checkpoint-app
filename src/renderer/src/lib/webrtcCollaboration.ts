@@ -253,7 +253,10 @@ export class WebRTCCollaborationCoordinator {
           code,
           purpose: 'collab',
           onOffer: (guest, details, answer) => {
-            this.acceptGuest(guest, details, answer).catch(err => this.options.onError(err))
+            this.acceptGuest(guest, details, answer).catch(err => {
+              console.warn('[Collab Host] Failed to accept joining guest:', err)
+              this.options.onProgress('A peer could not finish connecting. The same passcode still works.')
+            })
           },
           // whoever is already here stays; only joining with this code ends
           onRefused: (failures, spent) => this.options.onProgress(spent
@@ -268,21 +271,15 @@ export class WebRTCCollaborationCoordinator {
         await this.setupClientConnection(code)
       }
     } catch (err) {
+      this.cleanup()
       this.options.onError(err)
     }
-  }
-
-  /** failure paths every peer connection needs */
-  private newPeerConnection(): RTCPeerConnection {
-    const pc = new RTCPeerConnection({ iceServers: iceServers() })
-    onConnectionFailed(pc, reason => this.options.onError(new Error(reason)))
-    return pc
   }
 
   private openLink(id: string, install = ''): PeerLink {
     const link: PeerLink = {
       id,
-      pc: this.newPeerConnection(),
+      pc: new RTCPeerConnection({ iceServers: iceServers() }),
       channel: null,
       assembler: new FrameAssembler(),
       name: '',
@@ -290,6 +287,15 @@ export class WebRTCCollaborationCoordinator {
       queue: Promise.resolve(),
       open: false
     }
+    onConnectionFailed(link.pc, reason => {
+      if (this.ended) return
+      if (this.dropLink(link)) {
+        this.options.onProgress('A peer could not connect. The same passcode still works.')
+        return
+      }
+      this.cleanup()
+      this.options.onError(new Error(reason))
+    })
     this.links.set(id, link)
     return link
   }
@@ -330,7 +336,8 @@ export class WebRTCCollaborationCoordinator {
       offer = {}
     }
     if (typeof offer.sdp !== 'string' || !offer.sdp) {
-      this.options.onError(new Error('Someone joining sent connection details Checkpoint could not read.'))
+      console.warn('[Collab Host] Ignored malformed offer from joining guest:', guest)
+      this.options.onProgress('Someone tried to join with unreadable connection details.')
       return
     }
     const install = readInstallId(offer.install)
@@ -441,6 +448,7 @@ export class WebRTCCollaborationCoordinator {
       const what = describeChannelError(event)
       console.warn('[Collab Coordinator] Data channel error:', what, event)
       if (this.dropLink(link)) return
+      this.cleanup()
       this.options.onError(new Error(what))
     }
   }
@@ -511,6 +519,7 @@ export class WebRTCCollaborationCoordinator {
 
   private handleLocalMutation = (event: Event): void => {
     if (this.isApplyingRemote || this.links.size === 0) return
+    if (this.options.mode === 'readonly' && !this.options.isHost) return
 
     const e = event as CustomEvent
     const { detail } = e
@@ -539,6 +548,7 @@ export class WebRTCCollaborationCoordinator {
   /** board doc sent like a card; it only went with the baseline, so new columns never arrived */
   private handleLocalBoardConfig = (event: Event): void => {
     if (this.isApplyingRemote || this.links.size === 0) return
+    if (this.options.mode === 'readonly' && !this.options.isHost) return
     const detail = (event as CustomEvent).detail
     if (!detail || typeof detail !== 'object') return
     const { context, board } = detail as { context?: unknown; board?: unknown }
@@ -1160,7 +1170,8 @@ export class WebRTCCollaborationCoordinator {
           break
         }
 
-        // the mode was always sent and never read, so read-only boards stayed editable
+        // sync coordinator mode too so local edit guards match the UI
+        this.options.mode = msg.mode
         this.options.onMode?.(msg.mode)
 
         // keep the host's name on the wire, or the sides stop talking about one board
@@ -1330,7 +1341,10 @@ export class WebRTCCollaborationCoordinator {
 
       case 'mode-change': {
         // a guest can't grant itself permission, the host ignores these
-        if (!this.options.isHost) this.options.onMode?.(msg.mode)
+        if (!this.options.isHost) {
+          this.options.mode = msg.mode
+          this.options.onMode?.(msg.mode)
+        }
         break
       }
 
@@ -1344,6 +1358,7 @@ export class WebRTCCollaborationCoordinator {
       }
 
       case 'db-mutation-event': {
+        if (this.options.isHost && this.options.mode === 'readonly') return
         this.isApplyingRemote = true
         try {
           // addressed to the host's workspace name, not ours for a copy
@@ -1367,6 +1382,7 @@ export class WebRTCCollaborationCoordinator {
       }
 
       case 'board-config': {
+        if (this.options.isHost && this.options.mode === 'readonly') return
         this.isApplyingRemote = true
         try {
           await saveBoardConfig(this.sessionContext, msg.board)
