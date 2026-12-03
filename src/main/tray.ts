@@ -164,14 +164,15 @@ export function showMainWindow(): void {
 function createTray(): void {
   if (tray && !tray.isDestroyed()) return
 
-  const icon = nativeImage.createFromPath(join(__dirname, '../../resources/icon.png'))
+  const iconFile = process.platform === 'win32' ? '../../resources/icon.ico' : '../../resources/icon.png'
+  const icon = nativeImage.createFromPath(join(__dirname, iconFile))
   if (icon.isEmpty()) {
     console.error('[tray] Icon could not be loaded; not creating a tray icon.')
     return
   }
 
-  // windows wants a small icon, full size comes out blurry
-  tray = new Tray(icon.resize({ width: 16, height: 16 }))
+  // Multi-size .ico lets Windows pick the exact DPI frame (16/20/24/32); non-Windows downscales the PNG.
+  tray = new Tray(process.platform === 'win32' ? icon : icon.resize({ width: 16, height: 16 }))
   tray.setToolTip('Checkpoint')
 
   // left-click opens the app, right-click the panel, like the rest of the tray
