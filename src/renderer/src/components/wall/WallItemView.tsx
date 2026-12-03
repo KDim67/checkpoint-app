@@ -472,8 +472,8 @@ function WallItemView({ item, card, note, editing, onTextChange, onFinishEditing
     return (
       <div style={{ position: 'relative', width: '100%', height: '100%', pointerEvents: 'auto' }}>
         <div style={{
-          position: 'absolute', bottom: 0, left: 0,
-          maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+          position: 'absolute', bottom: 0, left: '12px',
+          maxWidth: 'calc(100% - 24px)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
           pointerEvents: 'auto', cursor: 'grab'
         }}>
           {editing ? (
@@ -484,6 +484,7 @@ function WallItemView({ item, card, note, editing, onTextChange, onFinishEditing
               onBlur={onFinishEditing}
               onKeyDown={e => { if (e.key === 'Escape' || e.key === 'Enter') onFinishEditing() }}
               style={{
+                width: '100%',
                 border: 'none', outline: 'none', background: 'transparent',
                 color: stroke, fontFamily: 'var(--font-sans)', fontSize: '13px', fontWeight: 600
               }}
