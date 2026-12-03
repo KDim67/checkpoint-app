@@ -437,7 +437,7 @@ const api = {
   },
 
   tray: {
-    summary: (): Promise<{ context: string; overdue: number; dueToday: number; open: number; renewalsSoon: number }> =>
+    summary: (): Promise<{ context: string; contextColor?: string; captureShortcut?: string; overdue: number; dueToday: number; open: number; renewalsSoon: number }> =>
       ipcRenderer.invoke(IpcChannels.TRAY_SUMMARY),
     action: (action: string): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke(IpcChannels.TRAY_ACTION, action),

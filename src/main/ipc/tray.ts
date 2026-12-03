@@ -1,38 +1,75 @@
 /** tray panel contents, size and actions */
 
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { IpcChannels } from '../../shared/ipcChannels'
-import { beginQuit } from '../windows'
-import { app } from 'electron'
 import { isDueToday, isOverdue } from '../../shared/dueDate'
+import { needsAttention } from '../../shared/renewal'
+import { getDb, getSetting } from '../db'
+import { readContextList } from '../db/contextTransfer'
+import { hudShortcut } from '../appShortcuts'
+import { listRenewals } from '../renewals'
+import { beginQuit, sendToWindow } from '../windows'
+
+function formatShortcutDisplay(accelerator: string): string {
+  if (!accelerator) return ''
+  return accelerator
+    .replace(/CommandOrControl|CmdOrCtrl/gi, process.platform === 'darwin' ? '⌘' : 'Ctrl')
+    .replace(/Control/gi, 'Ctrl')
+    .replace(/Command/gi, '⌘')
+}
 
 export function registerTrayHandlers(): void {
   ipcMain.handle(IpcChannels.TRAY_SUMMARY, async () => {
-    const { getDb, getSetting } = await import('../db')
     try {
+      const db = getDb()
       const now = Date.now()
-      // read out and counted here: a whole day is late only once that day is over in this timezone
-      const rows = getDb()
+      const countRow = db
         .prepare(
-          `SELECT due_at FROM items
+          `SELECT COUNT(*) AS open FROM items
            WHERE status NOT IN ('done', 'archived') AND type IN ('card', 'task')`
         )
-        .all() as { due_at: number | null }[]
-      const dated = rows.flatMap(r => (r.due_at === null ? [] : [r.due_at]))
-      const { listRenewals } = await import('../renewals')
-      const { needsAttention } = await import('../../shared/renewal')
+        .get() as { open: number } | undefined
+      // Only fetch dated rows for local-timezone overdue/today classification
+      const datedRows = db
+        .prepare(
+          `SELECT due_at FROM items
+           WHERE status NOT IN ('done', 'archived') AND type IN ('card', 'task') AND due_at IS NOT NULL`
+        )
+        .all() as { due_at: number }[]
+
+      let overdue = 0
+      let dueToday = 0
+      for (const { due_at } of datedRows) {
+        if (isOverdue(due_at, now)) overdue++
+        else if (isDueToday(due_at, now)) dueToday++
+      }
+
+      const activeSlug = getSetting<string>('active_context', 'default')
+      const workspaces = readContextList(db) ?? []
+      const activeWorkspace = workspaces.find(w => w.slug === activeSlug)
+      const context = typeof activeWorkspace?.name === 'string' && activeWorkspace.name.trim()
+        ? activeWorkspace.name.trim()
+        : activeSlug
+      const contextColor = typeof activeWorkspace?.color === 'string' && activeWorkspace.color.trim()
+        ? activeWorkspace.color.trim()
+        : ''
+
+      const globalEnabled = getSetting<string>('global_shortcuts_enabled', 'true') !== 'false'
+      const hudEnabled = getSetting<string>('feature_hud', 'true') !== 'false'
+      const captureShortcut = globalEnabled && hudEnabled ? formatShortcutDisplay(hudShortcut()) : ''
 
       return {
-        context: getSetting<string>('active_context', 'default'),
-        overdue: dated.filter(due => isOverdue(due, now)).length,
-        // still to do today, the late ones are counted above
-        dueToday: dated.filter(due => isDueToday(due, now) && !isOverdue(due, now)).length,
-        open: rows.length,
+        context,
+        contextColor,
+        captureShortcut,
+        overdue,
+        dueToday,
+        open: countRow?.open ?? 0,
         renewalsSoon: listRenewals(undefined, now).filter(r => needsAttention(r.status, r.meta, now)).length
       }
     } catch (err) {
       console.error('[tray] Could not build the summary:', err)
-      return { context: '', overdue: 0, dueToday: 0, open: 0, renewalsSoon: 0 }
+      return { context: '', contextColor: '', captureShortcut: '', overdue: 0, dueToday: 0, open: 0, renewalsSoon: 0 }
     }
   })
 
@@ -48,12 +85,14 @@ export function registerTrayHandlers(): void {
       case 'open':
         showMainWindow()
         break
-      case 'renewals': {
+      case 'backlog':
         showMainWindow()
-        const { sendToWindow } = await import('../windows')
+        sendToWindow(IpcChannels.APP_NAVIGATE_TO_VIEW, 'backlog')
+        break
+      case 'renewals':
+        showMainWindow()
         sendToWindow(IpcChannels.APP_NAVIGATE_TO_VIEW, 'renewals')
         break
-      }
       case 'capture': {
         hidePanel()
         // showHud not enableHud, the latter only registers the hotkey so the button did nothing

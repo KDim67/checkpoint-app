@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CalendarClock, LayoutGrid, Zap, Power } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, LayoutGrid, Power, Zap } from 'lucide-react'
 import { ToggleSwitch } from './settings/SettingsSection'
 import { Wordmark } from './ui/Logo'
 import { applyStoredTheme, watchTheme } from '../lib/themeBoot'
@@ -13,23 +13,77 @@ import * as mcpApi from '../data/mcp'
 
 interface Summary {
   context: string
+  contextColor?: string
+  captureShortcut?: string
   overdue: number
   dueToday: number
   renewalsSoon: number
   open: number
 }
 
+const EMPTY_SUMMARY: Summary = {
+  context: '',
+  contextColor: '',
+  captureShortcut: '',
+  overdue: 0,
+  dueToday: 0,
+  open: 0,
+  renewalsSoon: 0
+}
+
 // no "Show tray icon" here, turning it off would destroy this window
 const TRAY_PANEL_OPTIONS = STARTUP_OPTIONS.filter(o => o.key !== 'showTrayIcon')
 
+// Compact single-line hints tailored for the 304px tray width so words never orphan
+const TRAY_COMPACT_HINTS: Partial<Record<keyof StartupSettings, string>> = {
+  openAtLogin: 'Launch automatically on sign-in',
+  startMinimised: 'Open straight to the system tray',
+  closeToTray: 'Hide to tray instead of quitting'
+}
+
+interface StatButtonProps {
+  value: number
+  label: string
+  tone: 'error' | 'accent' | 'base'
+  onClick: () => void
+}
+
+function StatButton({ value, label, tone, onClick }: StatButtonProps): React.JSX.Element {
+  const activeTone = value > 0 ? tone : undefined
+  const isAlert = tone === 'error' && value > 0
+  return (
+    <button
+      type="button"
+      className="tray-stat"
+      data-tone={activeTone}
+      data-alert={isAlert ? 'true' : undefined}
+      onClick={onClick}
+      aria-label={`${value} ${label} — open Backlog`}
+      title="Open Backlog"
+    >
+      <span className="tray-stat-value">{value}</span>
+      <span className="tray-stat-label">{label}</span>
+    </button>
+  )
+}
+
 /** themed window, not a native menu; measures itself since font size grows it and a fixed height clipped Quit */
 export default function TrayPanel(): React.JSX.Element {
-  const [summary, setSummary] = useState<Summary>({ context: '', overdue: 0, dueToday: 0, open: 0, renewalsSoon: 0 })
+  const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY)
   const [startup, setStartup] = useState<StartupSettings>(DEFAULT_STARTUP_SETTINGS)
   const [ready, setReady] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const lastHeightRef = useRef(0)
+  const dirtyRef = useRef(false)
+  const loadingRef = useRef(false)
 
   const load = useCallback(async () => {
+    if (loadingRef.current) {
+      dirtyRef.current = true
+      return
+    }
+    loadingRef.current = true
+    dirtyRef.current = false
     try {
       const [nextSummary, nextStartup] = await Promise.all([
         trayApi.summary(),
@@ -40,37 +94,79 @@ export default function TrayPanel(): React.JSX.Element {
     } catch (err) {
       console.error('Failed to load the tray panel:', err)
     } finally {
+      loadingRef.current = false
       setReady(true)
+      if (dirtyRef.current && !document.hidden) {
+        dirtyRef.current = false
+        void load()
+      }
     }
   }, [])
 
   useEffect(() => {
     applyStoredTheme()
     const stopWatching = watchTheme()
-    load()
+    void load()
 
-    // the window is reused, a mount-only read goes stale
-    window.addEventListener('focus', load)
-    // counts move while open: main window edits, MCP writes, Settings switches
-    const stopData = mcpApi.onDataChanged(load)
+    // Skip SQLite/IPC refreshes while hidden; mark dirty and catch up on next show/focus
+    const handleDataChanged = (): void => {
+      if (document.hidden) {
+        dirtyRef.current = true
+      } else {
+        void load()
+      }
+    }
+    const handleWake = (): void => {
+      if (!document.hidden) void load()
+    }
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        void trayApi.action('close')
+      }
+    }
+
+    window.addEventListener('focus', handleWake)
+    document.addEventListener('visibilitychange', handleWake)
+    window.addEventListener('keydown', handleKeyDown)
+    const stopData = mcpApi.onDataChanged(handleDataChanged)
     const stopStartup = trayApi.onStartupChanged(setStartup)
 
     return () => {
       stopWatching()
       stopData()
       stopStartup()
-      window.removeEventListener('focus', load)
+      window.removeEventListener('focus', handleWake)
+      document.removeEventListener('visibilitychange', handleWake)
+      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [load])
 
-  // after paint so the real fonts count
-  useLayoutEffect(() => {
-    if (!ready || !rootRef.current) return
-    const height = Math.ceil(rootRef.current.getBoundingClientRect().height)
-    trayApi.resize(height).catch(() => {})
-  }, [ready, startup, summary])
+  const syncHeight = useCallback(() => {
+    const el = rootRef.current
+    if (!el) return
+    const height = Math.ceil(el.getBoundingClientRect().height)
+    if (height > 0 && height !== lastHeightRef.current) {
+      lastHeightRef.current = height
+      trayApi.resize(height).catch(() => {})
+    }
+  }, [])
 
-  const act = (action: string): void => { trayApi.action(action) }
+  // Measure after paint and whenever font size or renewal rows change height
+  useLayoutEffect(() => {
+    if (!ready) return
+    syncHeight()
+  }, [ready, startup, summary.renewalsSoon, syncHeight])
+
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => syncHeight())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [syncHeight])
+
+  const act = (action: string): void => { void trayApi.action(action) }
 
   const toggle = async (key: keyof StartupSettings): Promise<void> => {
     const next = { ...startup, [key]: !startup[key] }
@@ -79,138 +175,83 @@ export default function TrayPanel(): React.JSX.Element {
     setStartup(await trayApi.setStartup(next))
   }
 
-  const actionRow: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 'var(--space-2-5)',
-    width: '100%',
-    padding: 'var(--space-2) var(--space-2-5)',
-    border: 'none',
-    borderRadius: 'var(--radius-md)',
-    color: 'var(--color-text-base)',
-    fontSize: 'var(--text-xs)',
-    fontFamily: 'var(--font-sans)',
-    cursor: 'pointer',
-    textAlign: 'left',
-    transition: 'background 100ms ease'
-  }
-
-  const Stat = ({ value, label, warn }: { value: number; label: string; warn?: boolean }) => {
-    const alert = warn && value > 0
-    return (
-      <div style={{ flex: 1, textAlign: 'center', padding: 'var(--space-2) 0' }}>
-        <div style={{
-          fontSize: 'var(--text-lg)',
-          fontWeight: 'var(--weight-semibold)',
-          lineHeight: 1.1,
-          color: alert ? 'var(--color-error)' : value > 0 ? 'var(--color-secondary)' : 'var(--color-text-faint)'
-        }}>
-          {value}
-        </div>
-        <div style={{
-          fontSize: 'var(--text-2xs)',
-          marginTop: '3px',
-          color: 'var(--color-text-faint)',
-          textTransform: 'uppercase',
-          letterSpacing: 'var(--tracking-wide)'
-        }}>
-          {label}
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div
-      ref={rootRef}
-      style={{
-        width: '100vw',
-        display: 'flex',
-        flexDirection: 'column',
-        background: 'var(--color-surface-1)',
-        border: '1px solid var(--color-surface-offset)',
-        borderRadius: 'var(--radius-lg)',
-        boxShadow: 'var(--shadow-2xl)',
-        overflow: 'hidden',
-        fontFamily: 'var(--font-sans)'
-      }}
-    >
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 'var(--space-2)', padding: 'var(--space-3) var(--space-3-5) var(--space-2)'
-      }}>
+    <div ref={rootRef} className="tray-panel" role="dialog" aria-label="Checkpoint quick menu">
+      <div className="tray-header">
         <Wordmark height={14} />
         {summary.context && (
-          <span style={{
-            fontSize: 'var(--text-xs)', color: 'var(--color-text-faint)', minWidth: 0,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
-          }}>
-            {summary.context}
+          <span className="tray-workspace-pill" title={`Active workspace: ${summary.context}`}>
+            <span
+              className="tray-workspace-dot"
+              aria-hidden="true"
+              style={{ background: summary.contextColor || 'var(--color-secondary)' }}
+            />
+            <span className="tray-workspace-name">{summary.context}</span>
           </span>
         )}
       </div>
 
-      <div style={{
-        display: 'flex',
-        margin: '0 var(--space-3) var(--space-2)',
-        background: 'var(--color-surface-2)',
-        border: '1px solid var(--color-surface-offset)',
-        borderRadius: 'var(--radius-md)'
-      }}>
-        <Stat value={summary.overdue} label="overdue" warn />
-        <div style={{ width: '1px', background: 'var(--color-surface-offset)' }} />
-        <Stat value={summary.dueToday} label="today" />
-        <div style={{ width: '1px', background: 'var(--color-surface-offset)' }} />
-        <Stat value={summary.open} label="open" />
+      <div className="tray-stats" role="group" aria-label="Task summary">
+        <StatButton value={summary.overdue} label="Overdue" tone="error" onClick={() => act('backlog')} />
+        <StatButton value={summary.dueToday} label="Today" tone="accent" onClick={() => act('backlog')} />
+        <StatButton value={summary.open} label="Open" tone="base" onClick={() => act('backlog')} />
       </div>
 
-      <div style={{ padding: '0 var(--space-2)', display: 'flex', flexDirection: 'column' }}>
-        <button className="bg-clear hover-bg-surface-2" style={actionRow} onClick={() => act('open')}>
-          <LayoutGrid size={14} className="icon-muted" />
-          Open Checkpoint
+      <div className="tray-actions">
+        <button type="button" className="tray-action-btn" onClick={() => act('open')}>
+          <LayoutGrid size={14} className="icon-muted no-shrink" aria-hidden="true" />
+          <span className="tray-action-label">Open Checkpoint</span>
+          <ArrowUpRight size={13} className="tray-action-chevron" aria-hidden="true" />
         </button>
-        <button className="bg-clear hover-bg-surface-2" style={actionRow} onClick={() => act('capture')}>
-          <Zap size={14} className="icon-muted" />
-          Quick capture
+
+        <button type="button" className="tray-action-btn" onClick={() => act('capture')}>
+          <Zap size={14} className="icon-muted no-shrink" aria-hidden="true" />
+          <span className="tray-action-label">Quick capture</span>
+          {summary.captureShortcut && (
+            <kbd className="tray-kbd">{summary.captureShortcut}</kbd>
+          )}
         </button>
+
         {/* only when there is something to see, a standing zero would be noise */}
         {summary.renewalsSoon > 0 && (
-          <button className="bg-clear hover-bg-surface-2" style={actionRow} onClick={() => act('renewals')}>
-            <CalendarClock size={14} className="icon-warning" />
-            {summary.renewalsSoon === 1 ? '1 renewal needs a look' : `${summary.renewalsSoon} renewals need a look`}
+          <button type="button" className="tray-action-btn" onClick={() => act('renewals')}>
+            <CalendarClock size={14} className="icon-warning no-shrink" aria-hidden="true" />
+            <span className="tray-action-label">
+              {summary.renewalsSoon === 1 ? 'Renewal needs review' : 'Renewals need review'}
+            </span>
+            <span className="tray-renewal-badge">{summary.renewalsSoon}</span>
           </button>
         )}
       </div>
 
-      <div style={{ height: '1px', background: 'var(--color-surface-offset)', margin: 'var(--space-2) var(--space-3)' }} />
+      <div className="tray-divider" />
 
-      <div style={{ padding: '0 var(--space-3-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-        <span style={{
-          fontSize: 'var(--text-2xs)', fontWeight: 'var(--weight-bold)',
-          color: 'var(--color-text-faint)', textTransform: 'uppercase',
-          letterSpacing: 'var(--tracking-wider)'
-        }}>
-          Startup
-        </span>
+      <div className="tray-startup">
+        <span className="tray-section-label">Startup</span>
 
         {TRAY_PANEL_OPTIONS.map(({ key, label, hint, needsTray }) => {
           // these would strand the window without a tray icon, main refuses them
           const disabled = needsTray && !startup.showTrayIcon
+          const compactHint = TRAY_COMPACT_HINTS[key] ?? hint
           return (
             <div
               key={key}
-              style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                gap: 'var(--space-3)', opacity: disabled ? 'var(--opacity-disabled)' : 1
+              className="tray-toggle-row"
+              data-disabled={disabled ? 'true' : undefined}
+              onClick={e => {
+                if (disabled) return
+                // Let ToggleSwitch handle its own click to avoid toggling twice
+                if ((e.target as HTMLElement).closest('button')) return
+                void toggle(key)
               }}
             >
               <div className="min-w-0">
-                <div className="text-xs-base">{label}</div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-faint)', marginTop: '1px' }}>{hint}</div>
+                <div className="tray-toggle-title">{label}</div>
+                <div className="tray-toggle-hint">{compactHint}</div>
               </div>
               <ToggleSwitch
                 checked={startup[key]}
-                onChange={() => toggle(key)}
+                onChange={() => { void toggle(key) }}
                 disabled={disabled}
                 label={label}
               />
@@ -219,14 +260,14 @@ export default function TrayPanel(): React.JSX.Element {
         })}
       </div>
 
-      <div style={{ padding: 'var(--space-2-5) var(--space-2) var(--space-2)' }}>
+      <div className="tray-footer">
         <button
-          className="bg-clear hover-bg-error-muted"
-          style={{ ...actionRow, color: 'var(--color-error)' }}
+          type="button"
+          className="tray-action-btn tray-action-btn--danger"
           onClick={() => act('quit')}
         >
-          <Power size={14} className="no-shrink" />
-          Quit Checkpoint
+          <Power size={14} className="no-shrink" aria-hidden="true" />
+          <span className="tray-action-label">Quit Checkpoint</span>
         </button>
       </div>
     </div>

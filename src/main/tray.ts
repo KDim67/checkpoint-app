@@ -4,6 +4,7 @@ import { app, BrowserWindow, Tray, nativeImage, screen } from 'electron'
 import { join } from 'path'
 import { IpcChannels } from '../shared/ipcChannels'
 import { getSetting, setSetting } from './db'
+import { revealMainWindow } from './windows'
 import {
   normalizeStartupSettings,
   reconcile,
@@ -14,7 +15,7 @@ import {
 
 const STARTUP_SETTING_KEY = 'startup_settings'
 
-const PANEL_WIDTH = 288
+const PANEL_WIDTH = 304
 /** starting height only; the panel measures itself since font size grows it and a fixed height clipped Quit */
 const PANEL_HEIGHT = 380
 /** so a bad measurement can't fill the screen */
@@ -24,9 +25,13 @@ const PANEL_MAX_HEIGHT = 720
 let panelHeight = PANEL_HEIGHT
 /** keeps the panel off the taskbar */
 const PANEL_MARGIN = 8
+/** suppresses blur->right-click reopen flicker when right-clicking the tray icon to dismiss */
+const TOGGLE_DEBOUNCE_MS = 180
 
 let tray: Tray | null = null
 let panel: BrowserWindow | null = null
+let panelReady = false
+let lastHiddenAt = 0
 
 export function getStartupSettings(): StartupSettings {
   return normalizeStartupSettings(getSetting<unknown>(STARTUP_SETTING_KEY, null))
@@ -93,6 +98,7 @@ function panelPosition(): { x: number; y: number } {
 function createPanel(): BrowserWindow {
   if (panel && !panel.isDestroyed()) return panel
 
+  panelReady = false
   panel = new BrowserWindow({
     width: PANEL_WIDTH,
     height: panelHeight,
@@ -109,19 +115,29 @@ function createPanel(): BrowserWindow {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      backgroundThrottling: true
     }
   })
 
-  panel.on('blur', () => hidePanel())
-  panel.on('closed', () => { panel = null })
+  const current = panel
+  current.once('ready-to-show', () => {
+    if (panel === current) panelReady = true
+  })
+  current.on('blur', () => hidePanel())
+  current.on('closed', () => {
+    if (panel === current) {
+      panel = null
+      panelReady = false
+    }
+  })
 
   if (process.env['ELECTRON_RENDERER_URL']) {
-    panel.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#tray`)
+    current.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#tray`)
   } else {
-    panel.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'tray' })
+    current.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'tray' })
   }
-  return panel
+  return current
 }
 
 /** reposition too: it sits above the taskbar, growing downward would push it off-screen */
@@ -135,30 +151,52 @@ export function setPanelHeight(height: number): void {
   panel.setPosition(x, y, false)
 }
 
-function showPanel(): void {
-  const win = createPanel()
+function presentPanel(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
   const { x, y } = panelPosition()
   win.setPosition(x, y, false)
   win.show()
   win.focus()
 }
 
+function showPanel(): void {
+  const win = createPanel()
+  if (panelReady) {
+    presentPanel(win)
+    return
+  }
+  // Wait for first paint on cold open to avoid a blank transparent flash
+  let shown = false
+  const reveal = (): void => {
+    if (shown || win.isDestroyed() || panel !== win) return
+    shown = true
+    panelReady = true
+    clearTimeout(fallback)
+    presentPanel(win)
+  }
+  const fallback = setTimeout(reveal, 500)
+  win.once('ready-to-show', reveal)
+}
+
 export function hidePanel(): void {
-  if (panel && !panel.isDestroyed() && panel.isVisible()) panel.hide()
+  if (panel && !panel.isDestroyed() && panel.isVisible()) {
+    lastHiddenAt = Date.now()
+    panel.hide()
+  }
 }
 
 function togglePanel(): void {
-  if (panel && !panel.isDestroyed() && panel.isVisible()) hidePanel()
-  else showPanel()
+  if (panel && !panel.isDestroyed() && panel.isVisible()) {
+    hidePanel()
+    return
+  }
+  if (Date.now() - lastHiddenAt < TOGGLE_DEBOUNCE_MS) return
+  showPanel()
 }
 
 export function showMainWindow(): void {
   hidePanel()
-  const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed() && !w.getParentWindow() && w.isResizable())
-  if (!win) return
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
+  revealMainWindow()
 }
 
 function createTray(): void {
