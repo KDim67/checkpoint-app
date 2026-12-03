@@ -8,7 +8,7 @@ import { followContextRenames, getDb, liveContextSlugs, readContextList, replayC
 import type { SyncPayload } from '../shared/types'
 import { filterSyncableSettings, isSyncableSettingKey } from '../shared/syncSettings'
 import { SYNC_TCP_PORT } from '../shared/ports'
-import { acceptSecure, connectSecure, HandshakeError } from './sync/secureChannel'
+import { acceptSecure, connectSecure, HandshakeError, type SecureChannel } from './sync/secureChannel'
 import { forgetSubscription, mergeSyncedSubscriptions, subscriptionsForSync, SUBSCRIPTIONS_TABLE } from './calendar/icalStore'
 
 const DEFAULT_TCP_PORT = SYNC_TCP_PORT
@@ -34,6 +34,25 @@ type DatabasePayload = SyncPayload
 
 /** low enough that guessing six digits is hopeless, high enough for a typo */
 const MAX_AUTH_ATTEMPTS = 5
+const MAX_NOTE_SYNC_BYTES = 10 * 1024 * 1024
+
+interface SyncedNoteMessage {
+  relPath: string
+  mtime: number
+  contentBase64: string
+}
+
+function safeNotePath(notesDir: string, relPath: string): string | null {
+  if (!relPath || relPath.includes('\0') || relPath.includes('/') || relPath.includes('\\') || relPath.includes('..')) {
+    return null
+  }
+  if (!relPath.toLowerCase().endsWith('.md')) return null
+  const base = path.resolve(notesDir)
+  const target = path.resolve(base, relPath)
+  const rel = path.relative(base, target)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep)) return null
+  return target
+}
 
 /** secrets go only over local-network sync, main to main inside its encrypted channel; the screen relays internet sync */
 export interface PayloadOptions {
@@ -54,6 +73,7 @@ export class SyncService {
   private isServerActive = false
   private syncProgress = ''
   private isSyncing = false
+  private hostDataPath: string | null = null
   
   private discoveredPeers: Map<string, DiscoveredPeer> = new Map()
   
@@ -86,10 +106,11 @@ export class SyncService {
     return crypto.randomInt(100000, 1000000).toString()
   }
 
-  public startHost(port = DEFAULT_TCP_PORT): void {
+  public startHost(port = DEFAULT_TCP_PORT, dataPath?: string): void {
     if (this.isServerActive) this.stopHost()
 
     this.tcpPort = port
+    this.hostDataPath = dataPath ?? null
     this.pairingCode = this.generatePairingCode()
     // new code, clean slate: blocked callers were guessing a code that's gone
     this.failedAttempts.clear()
@@ -133,6 +154,7 @@ export class SyncService {
 
     this.isServerActive = false
     this.pairingCode = ''
+    this.hostDataPath = null
     this.syncProgress = 'Sync server stopped.'
     this.isSyncing = false
     console.log('[SyncService] Host stopped.')
@@ -476,16 +498,53 @@ export class SyncService {
             const payload = JSON.parse(line.substring('sync-db-payload:'.length))
             const result = this.applyDatabasePayload(payload, { withSecrets: true })
             channel.send(`sync-db-applied:${result.pulledNewerCount}`)
-            this.syncProgress = 'Database merged successfully. Syncing files...'
+            this.syncProgress = 'Database merged successfully. Syncing notes...'
+            const tombstones = this.getNoteTombstones()
+            let hostNotes: FileMetadata[] = []
+            if (this.hostDataPath) {
+              this.pruneTombstonedNotes(this.hostDataPath, tombstones)
+              hostNotes = this.getNotesIndex(this.hostDataPath, tombstones)
+            }
+            channel.send(`notes-index:${JSON.stringify(hostNotes)}`)
           } catch {
             channel.send('sync-error:failed to merge database')
             channel.end()
             this.isSyncing = false
           }
-        } else if (line.startsWith('sync-db-applied:')) {
-          // db done, host asks for notes next
-          this.syncProgress = 'Database sync completed. Syncing notes...'
-          channel.send('notes-sync-done')
+        } else if (line.startsWith('notes-want:')) {
+          if (!this.hostDataPath) return
+          try {
+            const wanted = JSON.parse(line.substring('notes-want:'.length)) as unknown
+            if (!Array.isArray(wanted)) return
+            const tombstones = this.getNoteTombstones()
+            const notesDir = path.join(this.hostDataPath, 'notes')
+            for (const entry of wanted) {
+              if (typeof entry !== 'string' || tombstones.has(entry)) continue
+              const target = safeNotePath(notesDir, entry)
+              if (!target || !fs.existsSync(target)) continue
+              const stat = fs.statSync(target)
+              if (!stat.isFile() || stat.size > MAX_NOTE_SYNC_BYTES) continue
+              const msg: SyncedNoteMessage = {
+                relPath: entry,
+                mtime: stat.mtimeMs,
+                contentBase64: fs.readFileSync(target).toString('base64')
+              }
+              channel.send(`notes-file:${JSON.stringify(msg)}`)
+            }
+          } catch (err) {
+            console.error('[SyncService] Failed to send requested notes:', err)
+          }
+        } else if (line.startsWith('notes-file:')) {
+          if (!this.hostDataPath) return
+          try {
+            const msg = JSON.parse(line.substring('notes-file:'.length)) as Partial<SyncedNoteMessage>
+            if (typeof msg.relPath === 'string' && typeof msg.contentBase64 === 'string') {
+              const tombstones = this.getNoteTombstones()
+              this.writeSyncedNote(this.hostDataPath, msg.relPath, msg.contentBase64, typeof msg.mtime === 'number' ? msg.mtime : Date.now(), tombstones)
+            }
+          } catch (err) {
+            console.error('[SyncService] Failed to save incoming note:', err)
+          }
         } else if (line === 'notes-sync-done') {
           this.syncProgress = 'Sync complete!'
           this.isSyncing = false
@@ -518,13 +577,14 @@ export class SyncService {
 
       const socket = net.createConnection(port, hostIp)
       let dbUpdates = 0
+      let filesSynced = 0
       let done = false
       const finish = (error: Error | null): void => {
         if (done) return
         done = true
         this.isSyncing = false
         if (error) reject(error)
-        else resolve({ dbUpdates, filesSynced: 0 })
+        else resolve({ dbUpdates, filesSynced })
       }
 
       // give up if the peer goes silent for 30s
@@ -560,13 +620,27 @@ export class SyncService {
             }
           } else if (line.startsWith('sync-db-applied:')) {
             this.syncProgress = 'Notes sync in progress...'
-
+          } else if (line.startsWith('notes-index:')) {
             try {
-              await this.syncNotesFiles(socket, dataPath)
+              const hostIndex = JSON.parse(line.substring('notes-index:'.length)) as FileMetadata[]
+              filesSynced += this.syncNotesFiles(channel, Array.isArray(hostIndex) ? hostIndex : [], dataPath)
             } catch (err) {
               console.error('[SyncService] Notes folder sync failed:', err)
             }
-
+            channel.send('notes-sync-done')
+          } else if (line.startsWith('notes-file:')) {
+            try {
+              const msg = JSON.parse(line.substring('notes-file:'.length)) as Partial<SyncedNoteMessage>
+              if (typeof msg.relPath === 'string' && typeof msg.contentBase64 === 'string') {
+                const tombstones = this.getNoteTombstones()
+                if (this.writeSyncedNote(dataPath, msg.relPath, msg.contentBase64, typeof msg.mtime === 'number' ? msg.mtime : Date.now(), tombstones)) {
+                  filesSynced++
+                }
+              }
+            } catch (err) {
+              console.error('[SyncService] Failed to save host note:', err)
+            }
+          } else if (line === 'notes-sync-done') {
             channel.send('notes-sync-done')
           } else if (line === 'sync-complete') {
             this.syncProgress = 'Sync completed successfully!'
@@ -590,7 +664,88 @@ export class SyncService {
     })
   }
 
-  private async syncNotesFiles(_socket: net.Socket, _dataPath: string): Promise<void> {
-    // stub: note files aren't synced over the LAN socket yet
+  private getNoteTombstones(): Set<string> {
+    const db = getDb()
+    const rows = db.prepare("SELECT id FROM sync_tombstones WHERE table_name = 'notes'").all() as { id: string }[]
+    const set = new Set<string>()
+    for (const row of rows) {
+      if (typeof row.id === 'string' && row.id) {
+        set.add(row.id.endsWith('.md') ? row.id : `${row.id}.md`)
+      }
+    }
+    return set
+  }
+
+  private pruneTombstonedNotes(dataPath: string, tombstones: Set<string>): void {
+    if (tombstones.size === 0) return
+    const notesDir = path.join(dataPath, 'notes')
+    if (!fs.existsSync(notesDir)) return
+    for (const relPath of tombstones) {
+      const target = safeNotePath(notesDir, relPath)
+      if (target && fs.existsSync(target)) {
+        try { fs.unlinkSync(target) } catch {}
+      }
+    }
+  }
+
+  private getNotesIndex(dataPath: string, tombstones: Set<string>): FileMetadata[] {
+    return this.getFileIndex('notes', dataPath).filter(
+      f => f.relPath.toLowerCase().endsWith('.md') && f.size <= MAX_NOTE_SYNC_BYTES && !tombstones.has(f.relPath)
+    )
+  }
+
+  private writeSyncedNote(dataPath: string, relPath: string, contentBase64: string, mtime: number, tombstones: Set<string>): boolean {
+    if (tombstones.has(relPath)) return false
+    const notesDir = path.join(dataPath, 'notes')
+    const target = safeNotePath(notesDir, relPath)
+    if (!target) return false
+    const buf = Buffer.from(contentBase64, 'base64')
+    if (buf.length > MAX_NOTE_SYNC_BYTES) return false
+    if (!fs.existsSync(notesDir)) fs.mkdirSync(notesDir, { recursive: true })
+    fs.writeFileSync(target, buf)
+    if (Number.isFinite(mtime) && mtime > 0) {
+      const timeSecs = mtime / 1000
+      try { fs.utimesSync(target, timeSecs, timeSecs) } catch {}
+    }
+    return true
+  }
+
+  private syncNotesFiles(channel: SecureChannel, hostIndex: FileMetadata[], dataPath: string): number {
+    const tombstones = this.getNoteTombstones()
+    this.pruneTombstonedNotes(dataPath, tombstones)
+    const clientIndex = this.getNotesIndex(dataPath, tombstones)
+    const clientByPath = new Map(clientIndex.map(f => [f.relPath, f]))
+    const hostByPath = new Map(hostIndex.map(f => [f.relPath, f]))
+
+    const wantedFromHost: string[] = []
+    for (const remote of hostIndex) {
+      if (!remote || typeof remote.relPath !== 'string' || !remote.relPath.toLowerCase().endsWith('.md')) continue
+      if (tombstones.has(remote.relPath) || remote.size > MAX_NOTE_SYNC_BYTES) continue
+      const local = clientByPath.get(remote.relPath)
+      if (!local || (local.sha256 !== remote.sha256 && remote.mtime > local.mtime)) {
+        wantedFromHost.push(remote.relPath)
+      }
+    }
+    if (wantedFromHost.length > 0) {
+      channel.send(`notes-want:${JSON.stringify(wantedFromHost)}`)
+    }
+
+    let pushed = 0
+    const notesDir = path.join(dataPath, 'notes')
+    for (const local of clientIndex) {
+      const remote = hostByPath.get(local.relPath)
+      if (!remote || (local.sha256 !== remote.sha256 && local.mtime > remote.mtime)) {
+        const target = safeNotePath(notesDir, local.relPath)
+        if (!target || !fs.existsSync(target)) continue
+        const msg: SyncedNoteMessage = {
+          relPath: local.relPath,
+          mtime: local.mtime,
+          contentBase64: fs.readFileSync(target).toString('base64')
+        }
+        channel.send(`notes-file:${JSON.stringify(msg)}`)
+        pushed++
+      }
+    }
+    return pushed
   }
 }

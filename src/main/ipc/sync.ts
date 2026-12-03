@@ -13,10 +13,20 @@ const syncService = new SyncService()
 export function stopSyncHost(): void {
   syncService.stopHost()
 }
-import { app } from 'electron'
 import type { SyncPayload } from '../../shared/types'
+import { getConfigDir } from '../paths'
 import path from 'path'
 import fs from 'fs'
+
+function resolveSyncFilePath(subDir: 'notes' | 'media', relPath: string): string {
+  const base = path.resolve(getConfigDir(), subDir)
+  const target = path.resolve(base, relPath)
+  const rel = path.relative(base, target)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error('Invalid sync file path')
+  }
+  return target
+}
 
 const TurnInput = z.object({ url: z.string().max(2000), username: z.string().max(500), credential: z.string().max(2000) })
 
@@ -41,7 +51,7 @@ export function registerSyncHandlers(): void {
   })
 
   ipcMain.handle(IpcChannels.SYNC_START_HOST, (_event, port?: number) => {
-    syncService.startHost(port)
+    syncService.startHost(port, getConfigDir())
   })
 
   ipcMain.handle(IpcChannels.SYNC_STOP_HOST, () => {
@@ -49,8 +59,7 @@ export function registerSyncHandlers(): void {
   })
 
   ipcMain.handle(IpcChannels.SYNC_CONNECT_AND_SYNC, async (_event, hostIp: string, port: number, pairingCode: string) => {
-    const dataPath = app.getPath('userData')
-    return syncService.connectAndSync(hostIp, port, pairingCode, dataPath)
+    return syncService.connectAndSync(hostIp, port, pairingCode, getConfigDir())
   })
 
   ipcMain.handle(IpcChannels.SYNC_GET_STATUS, () => {
@@ -70,24 +79,21 @@ export function registerSyncHandlers(): void {
   })
 
   ipcMain.handle(IpcChannels.SYNC_GET_FILE_INDEX, (_event, subDir: 'notes' | 'media') => {
-    const dataPath = app.getPath('userData')
-    return syncService.getFileIndex(subDir, dataPath)
+    return syncService.getFileIndex(subDir, getConfigDir())
   })
 
   ipcMain.handle(IpcChannels.SYNC_READ_FILE_CHUNK, async (_event, subDir: 'notes' | 'media', relPath: string) => {
-    const dataPath = app.getPath('userData')
-    const filePath = path.join(dataPath, subDir, relPath)
+    const filePath = resolveSyncFilePath(subDir, relPath)
     if (!fs.existsSync(filePath)) return null
     return fs.readFileSync(filePath)
   })
 
   ipcMain.handle(IpcChannels.SYNC_WRITE_FILE_CHUNK, async (_event, subDir: 'notes' | 'media', relPath: string, buffer: ArrayBuffer, mtime?: number) => {
-    const dataPath = app.getPath('userData')
-    const destDir = path.join(dataPath, subDir)
+    const destPath = resolveSyncFilePath(subDir, relPath)
+    const destDir = path.dirname(destPath)
     if (!fs.existsSync(destDir)) {
       fs.mkdirSync(destDir, { recursive: true })
     }
-    const destPath = path.join(destDir, relPath)
     fs.writeFileSync(destPath, Buffer.from(buffer))
     if (mtime) {
       const timeSecs = mtime / 1000
@@ -96,8 +102,7 @@ export function registerSyncHandlers(): void {
   })
 
   ipcMain.handle(IpcChannels.SYNC_DELETE_FILE, async (_event, subDir: 'notes' | 'media', relPath: string) => {
-    const dataPath = app.getPath('userData')
-    const filePath = path.join(dataPath, subDir, relPath)
+    const filePath = resolveSyncFilePath(subDir, relPath)
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath)
     }
