@@ -9,8 +9,9 @@ interface BacklogRowProps {
   item: Item
   columns: Array<{ id: string; name: string }>
   visibleColumns: Record<string, boolean>
-  columnWidths: Record<string, number>
   columnOrder: string[]
+  gridTemplateColumns: string
+  isResizing?: boolean
   isSelected: boolean
   onSelectToggle: (id: string, e: React.MouseEvent) => void
   onRowDoubleClick: (id: string) => void
@@ -21,8 +22,9 @@ export default function BacklogRow({
   item,
   columns,
   visibleColumns,
-  columnWidths,
   columnOrder,
+  gridTemplateColumns,
+  isResizing = false,
   isSelected,
   onSelectToggle,
   onRowDoubleClick,
@@ -58,12 +60,13 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.status,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               position: 'relative',
               display: 'flex',
               alignItems: 'center',
-              flexShrink: 0
+              boxSizing: 'border-box'
             }}
           >
             <button
@@ -99,7 +102,7 @@ export default function BacklogRow({
                 background: 'var(--color-surface-elevated)',
                 border: '1px solid var(--color-surface-offset)',
                 borderRadius: 'var(--radius-md)',
-                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.3)',
+                boxShadow: 'var(--shadow-md)',
                 zIndex: 100,
                 minWidth: '120px',
                 display: 'flex',
@@ -138,13 +141,14 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.priority,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               position: 'relative',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              flexShrink: 0
+              boxSizing: 'border-box'
             }}
           >
             <button
@@ -178,7 +182,7 @@ export default function BacklogRow({
                 background: 'var(--color-surface-elevated)',
                 border: '1px solid var(--color-surface-offset)',
                 borderRadius: 'var(--radius-md)',
-                boxShadow: '0 4px 6px -1px rgba(0,0,0,0.3)',
+                boxShadow: 'var(--shadow-md)',
                 zIndex: 100,
                 minWidth: '100px',
                 display: 'flex',
@@ -217,14 +221,15 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.title,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 'var(--space-2)',
               overflow: 'hidden',
-              flexShrink: 0
+              boxSizing: 'border-box'
             }}
             className="backlog-title-cell"
           >
@@ -275,7 +280,8 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.tags,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               display: 'flex',
               alignItems: 'center',
@@ -283,7 +289,7 @@ export default function BacklogRow({
               overflow: 'hidden',
               whiteSpace: 'nowrap',
               flexWrap: 'nowrap',
-              flexShrink: 0
+              boxSizing: 'border-box'
             }}
           >
             {item.tags?.map(t => (
@@ -312,19 +318,23 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.due_date,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               color: isOverdue ? 'var(--color-error)' : 'var(--color-text-muted)',
               fontSize: 'var(--text-xs)',
               display: 'flex',
               alignItems: 'center',
-              gap: '4px',
+              gap: '5px',
               fontWeight: isOverdue ? 'var(--weight-semibold)' : 'var(--weight-normal)',
-              flexShrink: 0
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              fontVariantNumeric: 'tabular-nums',
+              boxSizing: 'border-box'
             }}
           >
-            {item.due_at && <Calendar size={11} />}
-            <span>{dueDateStr}</span>
+            {item.due_at && <Calendar size={11} style={{ flexShrink: 0 }} aria-hidden="true" />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dueDateStr}</span>
           </div>
         )
 
@@ -333,11 +343,16 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.created_at,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               color: 'var(--color-text-faint)',
               fontSize: 'var(--text-xs)',
-              flexShrink: 0
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              fontVariantNumeric: 'tabular-nums',
+              boxSizing: 'border-box'
             }}
           >
             {createdDateStr}
@@ -349,12 +364,13 @@ export default function BacklogRow({
           <div
             key={colKey}
             style={{
-              width: columnWidths.relations,
+              width: '100%',
+              minWidth: 0,
               padding: '0 var(--space-3)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              flexShrink: 0
+              boxSizing: 'border-box'
             }}
           >
             {relationsCount > 0 ? (
@@ -400,14 +416,18 @@ export default function BacklogRow({
       onDoubleClick={() => onRowDoubleClick(item.id)}
       onKeyDown={handleKeyDown}
       style={{
-        display: 'flex',
+        display: 'grid',
+        gridTemplateColumns,
         alignItems: 'center',
         height: '40px',
+        width: '100%',
         borderBottom: '1px solid var(--color-surface-offset)',
         background: isSelected ? 'var(--color-primary-muted)' : 'transparent',
         fontSize: 'var(--text-xs)',
-        transition: 'background var(--duration-fast)',
-        overflow: 'hidden',
+        transition: isResizing
+          ? 'background var(--duration-fast)'
+          : 'background var(--duration-fast), grid-template-columns 160ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        overflow: 'visible',
       }}
       className="backlog-row-container"
     >
@@ -416,16 +436,16 @@ export default function BacklogRow({
           width: '40px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0
+          justifyContent: 'center'
         }}
       >
         <input
           type="checkbox"
           checked={isSelected}
+          aria-label={`Select ${item.title || 'task'}`}
           onClick={e => e.stopPropagation()} // don't trigger the row's double click
           onChange={e => onSelectToggle(item.id, e as unknown as React.MouseEvent)}
-          className="clickable"
+          className="backlog-checkbox clickable"
         />
       </div>
 
@@ -433,6 +453,7 @@ export default function BacklogRow({
         if (!visibleColumns[colKey]) return null
         return renderCell(colKey)
       })}
+      <div aria-hidden="true" />
     </div>
   )
 }

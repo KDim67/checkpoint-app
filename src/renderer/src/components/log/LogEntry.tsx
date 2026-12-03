@@ -268,7 +268,7 @@ export default function LogEntry({ item, onTogglePin, onDelete, onConvertToCard 
               display: 'flex',
               flexDirection: 'column',
               gap: 'var(--space-4)',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)'
+              boxShadow: 'var(--shadow-xl)'
             }}
           >
             <div className="row">

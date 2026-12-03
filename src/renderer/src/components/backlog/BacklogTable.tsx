@@ -18,7 +18,7 @@ interface BacklogTableProps {
   sortBy: string
   sortDesc: boolean
   onSortChange: (field: string) => void
-  onColumnWidthChange: (colKey: string, width: number) => void
+  onColumnWidthChange: (updates: Record<string, number>) => void
   onColumnOrderChange: (newOrder: string[]) => void
   onColumnVisibilityToggle: (colKey: string) => void
   onRowDoubleClick: (id: string) => void
@@ -28,6 +28,16 @@ interface BacklogTableProps {
 type DisplayRow =
   | { type: 'header'; key: string; label: string; count: number; doneCount: number }
   | { type: 'row'; key: string; item: Item }
+
+export const MIN_COLUMN_WIDTHS: Record<string, number> = {
+  title: 220,
+  status: 110,
+  priority: 90,
+  tags: 120,
+  due_date: 148,
+  created_at: 96,
+  relations: 96
+}
 
 const isItemDone = (item: Item) => item.status.toLowerCase() === 'done'
 
@@ -63,6 +73,8 @@ export default function BacklogTable({
     }
   })
   const [showVisibilityMenu, setShowVisibilityMenu] = useState(false)
+  const [dragWidths, setDragWidths] = useState<Record<string, number> | null>(null)
+  const [resizingCol, setResizingCol] = useState<string | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -109,20 +121,91 @@ export default function BacklogTable({
     onColumnOrderChange(newOrder)
   }
 
+  const liveWidths = dragWidths ?? columnWidths
+  const visibleOrder = useMemo(() => columnOrder.filter(k => visibleColumns[k]), [columnOrder, visibleColumns])
+  const gridTemplateColumns = useMemo(() => {
+    const cols = visibleOrder.map(colKey => {
+      const w = Math.max(MIN_COLUMN_WIDTHS[colKey] ?? 80, Math.round(liveWidths[colKey] ?? 120))
+      return colKey === 'title' ? `minmax(${w}px, 1fr)` : `${w}px`
+    })
+    return `40px ${cols.join(' ')} 36px`
+  }, [visibleOrder, liveWidths])
+
   const handleResizeStart = (colKey: string, e: React.MouseEvent) => {
     e.preventDefault()
+    e.stopPropagation()
     const startX = e.clientX
-    const startWidth = columnWidths[colKey] || 120
+    const baseWidths: Record<string, number> = {}
+    for (const k of columnOrder) {
+      baseWidths[k] = Math.max(MIN_COLUMN_WIDTHS[k] ?? 80, columnWidths[k] ?? 120)
+    }
+
+    const visIdx = visibleOrder.indexOf(colKey)
+    const nextCol = visIdx >= 0 && visIdx < visibleOrder.length - 1 ? visibleOrder[visIdx + 1] : null
+    const headerCell = (e.currentTarget as HTMLElement).parentElement
+    const measuredWidth = headerCell ? Math.round(headerCell.getBoundingClientRect().width) : baseWidths[colKey]
+    const titleIsStretched = (() => {
+      const rowEl = headerCell?.parentElement
+      if (!rowEl) return false
+      const titleIdx = visibleOrder.indexOf('title')
+      if (titleIdx < 0) return false
+      const titleEl = rowEl.children[titleIdx + 1] as HTMLElement | undefined
+      return Boolean(titleEl && titleEl.getBoundingClientRect().width > baseWidths.title + 2)
+    })()
+
+    let latestUpdates: Record<string, number> = {}
+    setDragWidths(baseWidths)
+    setResizingCol(colKey)
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaX = moveEvent.clientX - startX
-      const newWidth = Math.max(60, startWidth + deltaX)
-      onColumnWidthChange(colKey, newWidth)
+      const minCurr = MIN_COLUMN_WIDTHS[colKey] ?? 80
+
+      // trade width directly between the two columns flanking the divider so the border follows the pointer 1:1
+      if (titleIsStretched && nextCol) {
+        const minNext = MIN_COLUMN_WIDTHS[nextCol] ?? 80
+        if (colKey === 'title') {
+          const maxGrowLeft = Math.max(0, measuredWidth - minCurr)
+          const clampedDelta = Math.max(-maxGrowLeft, Math.min(baseWidths[nextCol] - minNext, deltaX))
+          const nextW = Math.round(baseWidths[nextCol] - clampedDelta)
+          latestUpdates = { [nextCol]: nextW }
+          setDragWidths({ ...baseWidths, ...latestUpdates })
+          return
+        }
+        if (nextCol === 'title') {
+          const nextW = Math.max(minCurr, Math.round(baseWidths[colKey] + deltaX))
+          latestUpdates = { [colKey]: nextW }
+          setDragWidths({ ...baseWidths, ...latestUpdates })
+          return
+        }
+        const maxShrinkCurr = baseWidths[colKey] - minCurr
+        const maxShrinkNext = baseWidths[nextCol] - minNext
+        const clampedDelta = Math.max(-maxShrinkCurr, Math.min(maxShrinkNext, deltaX))
+        const currW = Math.round(baseWidths[colKey] + clampedDelta)
+        const nextW = Math.round(baseWidths[nextCol] - clampedDelta)
+        latestUpdates = { [colKey]: currW, [nextCol]: nextW }
+        setDragWidths({ ...baseWidths, ...latestUpdates })
+        return
+      }
+
+      const startW = colKey === 'title' ? Math.max(minCurr, measuredWidth) : baseWidths[colKey]
+      const nextW = Math.max(minCurr, Math.round(startW + deltaX))
+      latestUpdates = { [colKey]: nextW }
+      setDragWidths({ ...baseWidths, ...latestUpdates })
     }
 
     const handleMouseUp = () => {
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      setDragWidths(null)
+      setResizingCol(null)
+      if (Object.keys(latestUpdates).length > 0) {
+        onColumnWidthChange(latestUpdates)
+      }
     }
 
     document.addEventListener('mousemove', handleMouseMove)
@@ -355,8 +438,9 @@ export default function BacklogTable({
 
   const rowHeight = 40
   const totalHeight = flatRows.length * rowHeight
-  const startIndex = Math.max(0, Math.floor(scrollTop / rowHeight) - 6)
-  const endIndex = Math.min(flatRows.length - 1, Math.ceil((scrollTop + containerHeight) / rowHeight) + 6)
+  const bodyScrollTop = Math.max(0, scrollTop - 40)
+  const startIndex = Math.max(0, Math.floor(bodyScrollTop / rowHeight) - 6)
+  const endIndex = Math.min(flatRows.length - 1, Math.ceil((bodyScrollTop + containerHeight) / rowHeight) + 6)
 
   const visibleRows = flatRows.slice(startIndex, endIndex + 1)
   const paddingTop = startIndex * rowHeight
@@ -374,43 +458,55 @@ export default function BacklogTable({
         borderRadius: 'var(--radius-lg)'
       }}
     >
+      {/* single scroll surface keeps sticky header and virtualized rows locked on the same grid tracks */}
       <div
+        ref={containerRef}
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          height: '40px',
-          background: 'var(--color-surface-2)',
-          borderBottom: '1px solid var(--color-surface-offset)',
-          fontWeight: 'var(--weight-semibold)',
-          fontSize: 'var(--text-2xs)',
-          color: 'var(--color-text-muted)',
-          textTransform: 'uppercase',
-          letterSpacing: '0.08em',
-          position: 'relative',
-          userSelect: 'none',
-          flexShrink: 0
+          flex: 1,
+          overflow: 'auto',
+          position: 'relative'
         }}
       >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns,
+            alignItems: 'center',
+            height: '40px',
+            width: '100%',
+            background: 'var(--color-surface-2)',
+            borderBottom: '1px solid var(--color-surface-offset)',
+            fontWeight: 'var(--weight-semibold)',
+            fontSize: 'var(--text-2xs)',
+            color: 'var(--color-text-muted)',
+            textTransform: 'uppercase',
+            letterSpacing: '0.08em',
+            position: 'sticky',
+            top: 0,
+            zIndex: 20,
+            userSelect: 'none',
+            transition: dragWidths ? 'none' : 'grid-template-columns 160ms cubic-bezier(0.2, 0.8, 0.2, 1)'
+          }}
+        >
         <div
           style={{
             width: '40px',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0
+            justifyContent: 'center'
           }}
         >
           <input
             type="checkbox"
             checked={allSelected}
             onChange={handleSelectAllToggle}
-            className="clickable"
+            aria-label="Select all tasks"
+            className="backlog-checkbox clickable"
           />
         </div>
 
         {columnOrder.map((colKey, index) => {
           if (!visibleColumns[colKey]) return null
-          const width = columnWidths[colKey] || 120
           const COLUMN_LABELS: Record<string, string> = {
             title: 'Title',
             status: 'Status',
@@ -429,14 +525,15 @@ export default function BacklogTable({
             <div
               key={colKey}
               style={{
-                width,
+                width: '100%',
+                minWidth: 0,
                 padding: '0 var(--space-3)',
                 height: '100%',
                 display: 'flex',
                 alignItems: 'center',
                 position: 'relative',
-                flexShrink: 0,
-                borderRight: '1px solid var(--color-surface-offset)'
+                borderRight: '1px solid var(--color-surface-offset)',
+                boxSizing: 'border-box'
               }}
               className="backlog-col-header"
             >
@@ -454,56 +551,54 @@ export default function BacklogTable({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '4px',
+                  gap: '5px',
                   cursor: isSortable ? 'pointer' : 'default',
+                  color: isSorted ? 'var(--color-text-base)' : undefined,
                   flex: 1,
+                  minWidth: 0,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
                 }}
               >
-                <span>{label}</span>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>
                 {isSorted && (
-                  <span>
-                    {sortDesc ? <ChevronDown size={10} /> : <ChevronUp size={10} />}
+                  <span className="backlog-sort-chevron" data-desc={sortDesc ? 'true' : 'false'}>
+                    <ChevronUp size={11} />
                   </span>
                 )}
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '1px',
-                  marginLeft: '4px',
-                  marginRight: '2px',
-                  opacity: 0.35
-                }}
-                className="column-reorder-buttons"
-              >
+              <div className="column-reorder-buttons">
                 <button
+                  type="button"
                   disabled={index === 0}
+                  aria-label={`Move ${label} column left`}
                   onClick={(e) => handleShiftLeft(colKey, e)}
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    padding: 0,
+                    padding: '1px',
                     cursor: index === 0 ? 'default' : 'pointer',
                     color: 'var(--color-text-base)',
+                    opacity: index === 0 ? 0.3 : 1,
                     display: 'flex'
                   }}
                 >
                   <ChevronLeft size={10} />
                 </button>
                 <button
+                  type="button"
                   disabled={index === columnOrder.length - 1}
+                  aria-label={`Move ${label} column right`}
                   onClick={(e) => handleShiftRight(colKey, e)}
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    padding: 0,
+                    padding: '1px',
                     cursor: index === columnOrder.length - 1 ? 'default' : 'pointer',
                     color: 'var(--color-text-base)',
+                    opacity: index === columnOrder.length - 1 ? 0.3 : 1,
                     display: 'flex'
                   }}
                 >
@@ -511,37 +606,39 @@ export default function BacklogTable({
                 </button>
               </div>
 
-              <div
-                onMouseDown={(e) => handleResizeStart(colKey, e)}
-                style={{
-                  position: 'absolute',
-                  right: '-3px',
-                  top: 0,
-                  bottom: 0,
-                  width: '6px',
-                  cursor: 'col-resize',
-                  zIndex: 10,
-                  display: 'flex',
-                  justifyContent: 'center'
-                }}
-                className="col-resize-handle"
-                title="Drag to resize column"
-              >
+              {visibleOrder.indexOf(colKey) < visibleOrder.length - 1 && (
                 <div
+                  onMouseDown={(e) => handleResizeStart(colKey, e)}
                   style={{
-                    width: '1px',
-                    height: '100%',
-                    background: 'transparent',
-                    transition: 'background var(--duration-fast), width var(--duration-fast)'
+                    position: 'absolute',
+                    right: '-4px',
+                    top: 0,
+                    bottom: 0,
+                    width: '8px',
+                    cursor: 'col-resize',
+                    zIndex: 10,
+                    display: 'flex',
+                    justifyContent: 'center'
                   }}
-                  className="col-resize-line"
-                />
-              </div>
+                  className="col-resize-handle"
+                  title="Drag to resize column"
+                >
+                  <div
+                    style={{
+                      width: resizingCol === colKey ? '2px' : '1px',
+                      height: '100%',
+                      background: resizingCol === colKey ? 'var(--color-secondary)' : 'transparent',
+                      transition: 'background var(--duration-fast), width var(--duration-fast)'
+                    }}
+                    className="col-resize-line"
+                  />
+                </div>
+              )}
             </div>
           )
         })}
 
-        <div style={{ marginLeft: 'auto', marginRight: 'var(--space-3)', position: 'relative' }}>
+        <div style={{ width: '36px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
           <button
             onClick={() => setShowVisibilityMenu(!showVisibilityMenu)}
             className="text-muted hover-text-base"
@@ -580,7 +677,7 @@ export default function BacklogTable({
                   background: 'var(--color-surface-elevated)',
                   border: '1px solid var(--color-surface-offset)',
                   borderRadius: 'var(--radius-md)',
-                  boxShadow: '0 10px 15px -3px rgba(0,0,0,0.5)',
+                  boxShadow: 'var(--shadow-lg)',
                   padding: '6px 0',
                   minWidth: '130px',
                   zIndex: 100,
@@ -625,15 +722,7 @@ export default function BacklogTable({
         </div>
       </div>
 
-      {/* virtualized */}
-      <div
-        ref={containerRef}
-        style={{
-          flex: 1,
-          overflowY: 'auto',
-          position: 'relative'
-        }}
-      >
+
         {flatRows.length === 0 ? (
           <div
             style={{
@@ -774,8 +863,9 @@ export default function BacklogTable({
                     item={row.item}
                     columns={columns}
                     visibleColumns={visibleColumns}
-                    columnWidths={columnWidths}
                     columnOrder={columnOrder}
+                    gridTemplateColumns={gridTemplateColumns}
+                    isResizing={dragWidths !== null}
                     isSelected={selectedIds.includes(row.item.id)}
                     onSelectToggle={handleRowSelectToggle}
                     onRowDoubleClick={onRowDoubleClick}
@@ -787,38 +877,6 @@ export default function BacklogTable({
           </div>
         )}
       </div>
-
-      <style>{`
-        .backlog-col-header .column-reorder-buttons {
-          opacity: 0;
-          transition: opacity var(--duration-fast);
-        }
-        .backlog-col-header:hover .column-reorder-buttons {
-          opacity: 0.65;
-        }
-        .column-reorder-buttons {
-          opacity: 0;
-          transition: opacity var(--duration-fast);
-        }
-        .backlog-header-sortable:focus-visible {
-          outline: 1.5px solid var(--color-secondary) !important;
-          outline-offset: -2px;
-          border-radius: var(--radius-sm);
-        }
-        .backlog-group-header:focus-visible {
-          outline: 1.5px solid var(--color-secondary) !important;
-          outline-offset: -1.5px;
-          background-color: var(--color-surface-offset) !important;
-        }
-        .backlog-col-header:hover .col-resize-line,
-        .col-resize-handle:hover .col-resize-line {
-          background: var(--color-surface-offset) !important;
-        }
-        .col-resize-handle:active .col-resize-line {
-          background: var(--color-secondary) !important;
-          width: 2px !important;
-        }
-      `}</style>
     </div>
   )
 }

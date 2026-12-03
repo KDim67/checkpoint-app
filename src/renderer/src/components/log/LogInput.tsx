@@ -3,24 +3,12 @@ import { Send, Hash } from 'lucide-react'
 import { handleImagePaste, handleImageDrop } from '../../lib/mediaHelper'
 import { resolveTagIds } from '../../data/tags'
 import { useFailureReport } from '../ui/Toast'
+import { WORKSPACE_COLORS } from '../../lib/createWorkspace'
 
 interface LogInputProps {
   context: string
   onSubmit: (body: string, tagIds: string[]) => Promise<void>
 }
-
-const CURATED_COLORS = [
-  '#ef4444', // red
-  '#f97316', // orange
-  '#3b82f6', // blue
-  '#10b981', // green
-  '#a855f7', // purple
-  '#ec4899', // pink
-  '#38bdf8', // sky
-  '#fbbf24', // amber
-  '#a3e635', // lime
-  '#22d3ee'  // cyan
-]
 
 export default function LogInput({ context, onSubmit }: LogInputProps) {
   const report = useFailureReport()
@@ -82,7 +70,7 @@ export default function LogInput({ context, onSubmit }: LogInputProps) {
       const tagIds = await resolveTagIds(
         matches.map(name => ({
           name,
-          color: CURATED_COLORS[Math.floor(Math.random() * CURATED_COLORS.length)]
+          color: WORKSPACE_COLORS[Math.floor(Math.random() * WORKSPACE_COLORS.length)]
         }))
       )
 

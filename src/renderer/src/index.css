@@ -1576,6 +1576,11 @@ html[data-overlay] body {
 }
 
 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  white-space: nowrap;
   background-color: var(--color-primary);
   color: var(--color-on-accent);
   padding: var(--space-2) var(--space-4);
@@ -1599,6 +1604,11 @@ html[data-overlay] body {
 }
 
 .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  white-space: nowrap;
   background-color: transparent;
   color: var(--color-text-base);
   padding: var(--space-2) var(--space-4);
@@ -3996,6 +4006,120 @@ html[data-overlay] body {
   background: var(--color-surface-1);
   border-color: var(--color-balance);
   color: var(--color-text-muted);
+}
+
+.focus-panel {
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-surface-offset);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  transition: border-color var(--duration-normal) var(--ease-default);
+}
+
+.focus-panel:hover {
+  border-color: var(--color-balance);
+}
+
+.focus-task-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-surface-offset);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default), transform var(--duration-fast) var(--ease-default);
+}
+
+.focus-task-row:hover {
+  background: var(--color-surface-offset);
+  border-color: var(--color-balance);
+  transform: translateX(2px);
+}
+
+.focus-task-row.selected {
+  border-color: var(--color-secondary);
+  background: var(--color-secondary-muted);
+}
+
+.focus-priority-badge {
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  font-weight: var(--weight-bold);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.focus-tag-badge {
+  font-size: var(--text-2xs);
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.focus-checkbox {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-balance);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default);
+  flex-shrink: 0;
+}
+
+.focus-checkbox.checked {
+  background: var(--color-secondary);
+  border-color: var(--color-secondary);
+  color: var(--color-text-inverted);
+}
+
+.focus-quick-input {
+  flex: 1;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-surface-offset);
+  border-radius: var(--radius-md);
+  color: var(--color-text-base);
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+.focus-quick-input:focus {
+  border-color: var(--color-secondary);
+}
+
+.focus-cycle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-surface-offset);
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.focus-cycle-dot.filled {
+  background: var(--color-secondary);
+}
+
+.focus-timer-ring-active {
+  animation: breathe 4s ease-in-out infinite;
+}
+
+.focus-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-surface-offset);
+  color: var(--color-text-base);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: 1.4;
 }
 
 .focus-active-end {
@@ -7670,4 +7794,108 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
 }
 .cal-chip[data-kind="focus"] {
   border-left-width: 3px;
+}
+
+.backlog-col-header .column-reorder-buttons,
+.column-reorder-buttons {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-surface-offset);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast);
+  z-index: 5;
+}
+
+.backlog-col-header:hover .column-reorder-buttons,
+.backlog-col-header:focus-within .column-reorder-buttons {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.backlog-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  border: 1.5px solid var(--color-balance);
+  background: var(--color-surface-2);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  margin: 0;
+  transition: background var(--duration-fast) var(--ease-default), border-color var(--duration-fast) var(--ease-default);
+}
+
+.backlog-checkbox:hover {
+  border-color: var(--color-text-muted);
+}
+
+.backlog-checkbox:checked {
+  background: var(--color-secondary);
+  border-color: var(--color-secondary);
+}
+
+.backlog-checkbox:checked::after {
+  content: '';
+  width: 4px;
+  height: 8px;
+  border: solid var(--color-text-inverted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-0.5px, -1px);
+}
+
+.backlog-checkbox:focus-visible {
+  outline: 2px solid var(--color-secondary);
+  outline-offset: 2px;
+}
+
+.backlog-header-sortable {
+  transition: color var(--duration-fast) var(--ease-default);
+}
+
+.backlog-header-sortable:hover {
+  color: var(--color-text-base);
+}
+
+.backlog-header-sortable:focus-visible {
+  outline: 1.5px solid var(--color-secondary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.backlog-sort-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-secondary);
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.backlog-sort-chevron[data-desc="true"] {
+  transform: rotate(180deg);
+}
+
+.backlog-group-header:focus-visible {
+  outline: 1.5px solid var(--color-secondary);
+  outline-offset: -1.5px;
+  background-color: var(--color-surface-offset);
+}
+
+.backlog-col-header:hover .col-resize-line,
+.col-resize-handle:hover .col-resize-line {
+  background: var(--color-surface-offset);
+}
+
+.col-resize-handle:active .col-resize-line {
+  background: var(--color-secondary);
+  width: 2px;
 }

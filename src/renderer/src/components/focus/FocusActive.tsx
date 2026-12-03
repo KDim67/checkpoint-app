@@ -11,10 +11,10 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, minHeight: 0, padding: 'var(--space-4)' }}>
       <div
-        className="glass-panel"
+        className="focus-panel"
         style={{
           width: '100%',
-          maxWidth: '520px',
+          maxWidth: '560px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -27,34 +27,37 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
           position: 'relative'
         }}
       >
-        <div style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--color-surface-offset)', paddingBottom: 'var(--space-4)' }}>
+        <div style={{ display: 'flex', width: '100%', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', borderBottom: '1px solid var(--color-surface-offset)', paddingBottom: 'var(--space-4)' }}>
           {/* locked while running so progress can't be nuked */}
           <div
-            style={{ display: 'flex', gap: '6px', background: 'var(--color-surface-2)', padding: '3px', borderRadius: 'var(--radius-full)', border: '1px solid var(--color-surface-offset)', opacity: isRunning ? 0.5 : 1 }}
+            style={{ display: 'flex', gap: '4px', background: 'var(--color-surface-2)', padding: '3px', borderRadius: 'var(--radius-full)', border: '1px solid var(--color-surface-offset)', opacity: isRunning ? 0.6 : 1 }}
             title={isRunning ? 'Pause the timer to switch modes' : undefined}
           >
             {(Object.keys(TIMER_PRESETS) as TimerPreset[]).map(pKey => {
               const pConfig = TIMER_PRESETS[pKey]
               const isAct = preset === pKey
-              const pColor = pKey === 'focus' ? 'var(--color-secondary)' : (pKey === 'short-break' ? '#10b981' : '#8b5cf6')
+              const pColor = pKey === 'focus' ? 'var(--color-secondary)' : (pKey === 'short-break' ? 'var(--color-success)' : 'var(--color-accent-ai)')
               return (
                 <button
                   key={pKey}
+                  type="button"
                   disabled={isRunning}
+                  aria-pressed={isAct}
                   onClick={() => {
                     focusSetPreset(pKey)
                     focusStart(durationMsFor(focusSettings, pKey))
                   }}
                   style={{
-                    padding: '4px 12px',
+                    padding: '5px 12px',
                     fontSize: 'var(--text-xs)',
-                    fontWeight: 'var(--weight-bold)',
+                    fontWeight: 'var(--weight-semibold)',
                     borderRadius: 'var(--radius-full)',
-                    border: 'none',
-                    background: isAct ? pColor : 'transparent',
-                    color: isAct ? (pKey === 'focus' ? '#0f172a' : '#ffffff') : 'var(--color-text-muted)',
+                    border: `1px solid ${isAct ? `color-mix(in srgb, ${pColor} 45%, transparent)` : 'transparent'}`,
+                    background: isAct ? `color-mix(in srgb, ${pColor} 18%, transparent)` : 'transparent',
+                    color: isAct ? pColor : 'var(--color-text-muted)',
                     cursor: isRunning ? 'not-allowed' : 'pointer',
-                    transition: 'all 150ms ease'
+                    whiteSpace: 'nowrap',
+                    transition: 'background 150ms ease, color 150ms ease, border-color 150ms ease'
                   }}
                 >
                   {pConfig.label}
@@ -84,12 +87,12 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
           </button>
         </div>
 
-        <div className={isRunning ? 'timer-ring-active' : undefined} style={{ position: 'relative', width: '250px', height: '250px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '10px 0' }}>
-          <svg width="250" height="250" style={{ transform: 'rotate(-90deg)', position: 'absolute', top: 0, left: 0 }}>
+        <div className={isRunning ? 'focus-timer-ring-active' : undefined} style={{ position: 'relative', width: '268px', height: '268px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '6px 0' }}>
+          <svg width="268" height="268" style={{ transform: 'rotate(-90deg)', position: 'absolute', top: 0, left: 0 }}>
             <circle
-              cx="125"
-              cy="125"
-              r="98"
+              cx="134"
+              cy="134"
+              r="114"
               fill="transparent"
               stroke="var(--color-surface-offset)"
               strokeWidth="10"
@@ -100,20 +103,20 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Focus timer progress"
-              cx="125"
-              cy="125"
-              r="98"
+              cx="134"
+              cy="134"
+              r="114"
               fill="transparent"
               stroke={activeColor}
               strokeWidth="10"
-              strokeDasharray={2 * Math.PI * 98}
-              strokeDashoffset={2 * Math.PI * 98 * (1 - (progressPercent / 100))}
+              strokeDasharray={2 * Math.PI * 114}
+              strokeDashoffset={2 * Math.PI * 114 * (1 - (progressPercent / 100))}
               strokeLinecap="round"
-              style={{ transition: 'stroke-dashoffset 0.3s ease', filter: `drop-shadow(0 0 8px ${activeColor}50)` }}
+              style={{ transition: 'stroke-dashoffset 0.3s ease', filter: `drop-shadow(0 0 8px color-mix(in srgb, ${activeColor} 35%, transparent))` }}
             />
           </svg>
 
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', maxWidth: '184px', textAlign: 'center' }}>
             <span style={{
               fontSize: 'var(--text-2xs)',
               fontWeight: 'var(--weight-bold)',
@@ -125,18 +128,19 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
             </span>
             <span style={{
               fontFamily: 'var(--font-mono)',
-              fontSize: '40px',
+              fontSize: '46px',
               fontWeight: 'var(--weight-bold)',
               color: 'var(--color-text-base)',
               letterSpacing: '-0.03em',
+              fontVariantNumeric: 'tabular-nums',
               lineHeight: 1
             }}>
               {formatTime(timeLeftMs)}
             </span>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', fontWeight: 'var(--weight-medium)' }}>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', fontWeight: 'var(--weight-medium)', fontVariantNumeric: 'tabular-nums' }}>
               {isRunning
-                ? (projectedEnd ? `ends ~${projectedEnd} · Space to pause` : 'Space to pause')
-                : 'paused · Space to resume'}
+                ? (projectedEnd ? `ends ~${projectedEnd}` : 'In progress')
+                : 'Paused'}
             </span>
           </div>
         </div>
@@ -170,12 +174,12 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
               borderRadius: '50%',
               background: activeColor,
               border: 'none',
-              color: (preset === 'focus' ? '#0f172a' : '#ffffff'),
+              color: preset === 'focus' ? 'var(--color-text-inverted)' : '#ffffff',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: `0 4px 14px ${activeColor}40`,
+              boxShadow: `0 4px 14px color-mix(in srgb, ${activeColor} 28%, transparent)`,
               transition: 'all 150ms ease'
             }}
             title={isRunning ? 'Pause' : 'Resume'}
@@ -214,9 +218,9 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
               gap: '6px',
               padding: '5px 12px',
               borderRadius: 'var(--radius-full)',
-              background: distractions > 0 ? 'rgba(245, 158, 11, 0.12)' : 'var(--color-surface-2)',
-              border: `1px solid ${distractions > 0 ? 'rgba(245, 158, 11, 0.4)' : 'var(--color-surface-offset)'}`,
-              color: distractions > 0 ? '#f59e0b' : 'var(--color-text-muted)',
+              background: distractions > 0 ? 'var(--color-warning-muted)' : 'var(--color-surface-2)',
+              border: `1px solid ${distractions > 0 ? 'color-mix(in srgb, var(--color-warning) 45%, transparent)' : 'var(--color-surface-offset)'}`,
+              color: distractions > 0 ? 'var(--color-warning)' : 'var(--color-text-muted)',
               fontSize: 'var(--text-xs)',
               fontWeight: 'var(--weight-semibold)',
               cursor: 'pointer',
@@ -274,7 +278,7 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
                       transition: 'all var(--duration-fast)'
                     }}
                   >
-                    <div className={`retro-checkbox ${isCompleted ? 'checked' : ''}`}>
+                    <div className={`focus-checkbox ${isCompleted ? 'checked' : ''}`}>
                       {isCompleted && <Check size={12} strokeWidth={3} />}
                     </div>
                     <span style={{
@@ -291,6 +295,14 @@ export default function FocusActive({ focusView }: { focusView: FocusViewState }
             )}
           </div>
         )}
+
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 'var(--space-4)', fontSize: 'var(--text-2xs)', color: 'var(--color-text-faint)', paddingTop: 'var(--space-2)' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><kbd className="focus-kbd">Space</kbd> {isRunning ? 'Pause' : 'Resume'}</span>
+          {preset === 'focus' && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><kbd className="focus-kbd">D</kbd> Distraction</span>
+          )}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><kbd className="focus-kbd">R</kbd> Reset</span>
+        </div>
       </div>
     </div>
   )

@@ -30,30 +30,32 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
     handleCadenceChange, handleDurationChange, todayStats, cycleDots
   } = focusView
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 'var(--space-6)', flex: 1, minHeight: 0 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: 'var(--space-6)', flex: 1, minHeight: 0, width: '100%', maxWidth: '1280px', margin: '0 auto' }}>
       <div className="col-lg-min">
         <div>
-          <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-semibold)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <div className="row">
-              <Timer className="text-accent" />
-              <span>Daily Focus Session</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <div className="row" style={{ gap: 'var(--space-3)' }}>
+              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-semibold)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', margin: 0 }}>
+                <Timer className="text-accent" size={18} aria-hidden="true" />
+                <span>Daily Focus Session</span>
+              </h2>
+              <span
+                role="status"
+                aria-atomic="true"
+                style={{
+                  fontSize: 'var(--text-2xs)',
+                  fontWeight: 'var(--weight-bold)',
+                  background: selectedTasks.length === 3 ? 'var(--color-secondary-muted)' : 'var(--color-surface-offset)',
+                  color: selectedTasks.length === 3 ? 'var(--color-secondary)' : 'var(--color-text-muted)',
+                  border: `1px solid ${selectedTasks.length === 3 ? 'var(--color-secondary)' : 'var(--color-surface-offset)'}`,
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-full)',
+                  fontVariantNumeric: 'tabular-nums'
+                }}
+              >
+                {selectedTasks.length}/3 selected
+              </span>
             </div>
-            <span style={{
-              fontSize: 'var(--text-2xs)',
-              fontWeight: 'var(--weight-bold)',
-              background: selectedTasks.length === 3 ? 'var(--color-secondary-muted)' : 'var(--color-surface-offset)',
-              color: selectedTasks.length === 3 ? 'var(--color-secondary)' : 'var(--color-text-muted)',
-              border: `1px solid ${selectedTasks.length === 3 ? 'var(--color-secondary)' : 'var(--color-surface-offset)'}`,
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-full)'
-            }}>
-              {selectedTasks.length}/3 selected
-            </span>
-          </h2>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)', marginTop: 'var(--space-1)' }}>
-            <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)', margin: 0 }}>
-              Select up to 3 tasks to complete during this interval. Quiet your environment and focus.
-            </p>
             {todayStats.count > 0 && (
               <span style={{
                 display: 'flex',
@@ -62,19 +64,23 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
                 fontSize: 'var(--text-2xs)',
                 fontWeight: 'var(--weight-bold)',
                 color: 'var(--color-secondary)',
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
+                fontVariantNumeric: 'tabular-nums'
               }}>
-                <Flame size={12} />
+                <Flame size={12} aria-hidden="true" />
                 {todayStats.minutes}m focused today ({todayStats.count} {todayStats.count === 1 ? 'session' : 'sessions'})
               </span>
             )}
           </div>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)', margin: 'var(--space-1) 0 0 0' }}>
+            Select up to 3 tasks to complete during this interval. Quiet your environment and focus.
+          </p>
         </div>
 
         {/* quick-add straight into today's focus list */}
         <div className="flex-gap">
           <input
-            className="quick-add-input"
+            className="focus-quick-input"
             type="text"
             placeholder="Quick-add a task and focus on it..."
             value={quickAddText}
@@ -84,12 +90,12 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
             }}
           />
           <button
-            className="btn-ghost"
+            className="btn-secondary"
             onClick={handleQuickAddTask}
             aria-label="Add task"
             title="Add task"
             disabled={addingTask || !quickAddText.trim()}
-            style={{ opacity: addingTask || !quickAddText.trim() ? 0.5 : 1, cursor: addingTask || !quickAddText.trim() ? 'not-allowed' : 'pointer', padding: '8px 12px' }}
+            style={{ padding: '8px 12px' }}
           >
             <Plus size={16} />
           </button>
@@ -118,11 +124,11 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
               return (
                 <div
                   key={item.id}
-                  className={`task-row ${isSelected ? 'selected' : ''}`}
+                  className={`focus-task-row ${isSelected ? 'selected' : ''}`}
                   onClick={() => handleToggleTaskSelection(item)}
                 >
                   <div
-                    className={`retro-checkbox ${isSelected ? 'checked' : ''}`}
+                    className={`focus-checkbox ${isSelected ? 'checked' : ''}`}
                     onClick={e => {
                       e.stopPropagation()
                       handleToggleTaskSelection(item)
@@ -131,14 +137,14 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
                     {isSelected && <Check size={12} strokeWidth={3} />}
                   </div>
 
-                  <div className="flex-1">
-                    <div className="text-label">{item.title}</div>
-                    <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                    <div className="text-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: '1 1 200px', minWidth: 0 }}>{item.title}</div>
+                    <div style={{ display: 'flex', gap: 'var(--space-1-5)', flexWrap: 'wrap', alignItems: 'center', flexShrink: 0 }}>
                       <span style={{
                         fontSize: 'var(--text-2xs)',
                         color: 'var(--color-text-muted)',
                         background: 'var(--color-surface-offset)',
-                        padding: '1px 6px',
+                        padding: '2px 7px',
                         borderRadius: 'var(--radius-sm)',
                         textTransform: 'capitalize'
                       }}>
@@ -147,9 +153,9 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
 
                       {item.priority > 0 && (
                         <span
-                          className="priority-badge"
+                          className="focus-priority-badge"
                           style={{
-                            background: priorityColors[item.priority] + '15',
+                            background: `color-mix(in srgb, ${priorityColors[item.priority]} 14%, transparent)`,
                             color: priorityColors[item.priority]
                           }}
                         >
@@ -160,11 +166,11 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
                       {item.tags && item.tags.map(tag => (
                         <span
                           key={tag.id}
-                          className="tag-badge"
+                          className="focus-tag-badge"
                           style={{
-                            background: tag.color + '15',
+                            background: `color-mix(in srgb, ${tag.color} 14%, transparent)`,
                             color: tag.color,
-                            border: `1px solid ${tag.color}33`
+                            border: `1px solid color-mix(in srgb, ${tag.color} 30%, transparent)`
                           }}
                         >
                           {tag.name}
@@ -180,13 +186,13 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
       </div>
 
       <div className="col-lg">
-        <div className="glass-panel col-lg">
+        <div className="focus-panel col-lg">
           <div className="row-between">
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-muted)', margin: 0 }}>Timer Config</h3>
             {/* one dot per focus interval, resets when a long break is due */}
             <div className="flex-4px" title={`${cyclesCompleted} focus intervals completed this session`}>
               {Array.from({ length: focusSettings.longBreakInterval }, (_, i) => i).map(i => (
-                <span key={i} className={`cycle-dot ${i < cycleDots || (cycleDots === 0 && cyclesCompleted > 0 && i < focusSettings.longBreakInterval) ? 'filled' : ''}`} />
+                <span key={i} className={`focus-cycle-dot ${i < cycleDots || (cycleDots === 0 && cyclesCompleted > 0 && i < focusSettings.longBreakInterval) ? 'filled' : ''}`} />
               ))}
             </div>
           </div>
@@ -359,7 +365,7 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
           </div>
 
           <button
-            className="btn-volt"
+            className="btn-primary"
             disabled={selectedTasks.length === 0}
             onClick={handleStartSession}
             style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
@@ -369,7 +375,7 @@ export default function FocusSetup({ focusView }: { focusView: FocusViewState })
           </button>
         </div>
 
-        <div className="glass-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
+        <div className="focus-panel" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
           <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-muted)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <BookOpen size={14} />
             Recent History

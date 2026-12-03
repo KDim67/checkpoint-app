@@ -10,7 +10,7 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
   return (
     <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, minHeight: 0 }}>
       <div
-        className="glass-panel"
+        className="focus-panel"
         style={{
           width: '100%',
           maxWidth: '540px',
@@ -34,7 +34,7 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
           {[
             { label: 'Focused', value: `${Math.max(1, Math.round(elapsedTimeMs / 60000))}m`, color: 'var(--color-secondary)' },
             { label: 'Tasks done', value: `${retroTasks.filter(t => t.completed).length}/${retroTasks.length}`, color: 'var(--color-text-base)' },
-            { label: 'Interruptions', value: `${distractions}`, color: distractions > 0 ? '#f59e0b' : 'var(--color-text-base)' }
+            { label: 'Interruptions', value: `${distractions}`, color: distractions > 0 ? 'var(--color-warning)' : 'var(--color-text-base)' }
           ].map(stat => (
             <div
               key={stat.label}
@@ -64,9 +64,9 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
             gap: 'var(--space-2)',
             padding: 'var(--space-3)',
             borderRadius: 'var(--radius-md)',
-            background: 'rgba(139, 92, 246, 0.12)',
-            border: '1px solid rgba(139, 92, 246, 0.4)',
-            color: '#a78bfa',
+            background: 'color-mix(in srgb, var(--color-accent-ai) 12%, transparent)',
+            border: '1px solid color-mix(in srgb, var(--color-accent-ai) 40%, transparent)',
+            color: 'var(--color-accent-ai-soft)',
             fontSize: 'var(--text-xs)',
             fontWeight: 'var(--weight-medium)'
           }}>
@@ -99,7 +99,7 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
                   cursor: 'pointer'
                 }}
               >
-                <div className={`retro-checkbox ${t.completed ? 'checked' : ''}`}>
+                <div className={`focus-checkbox ${t.completed ? 'checked' : ''}`}>
                   {t.completed && <Check size={12} strokeWidth={3} />}
                 </div>
                 <span style={{
@@ -146,7 +146,7 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
         <div style={{ display: 'flex', gap: 'var(--space-3)', justifyContent: 'space-between', alignItems: 'center', marginTop: 'var(--space-2)', flexWrap: 'wrap' }}>
           <div className="flex-wrap-gap">
             <button
-              className="btn-ghost"
+              className="btn-secondary"
               onClick={() => handleStartBreak('short-break')}
               title="Save this session and start a 5-minute break"
               style={{
@@ -158,13 +158,13 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
               <Coffee size={14} /> Short Break · 5m
             </button>
             <button
-              className="btn-ghost"
+              className="btn-secondary"
               onClick={() => handleStartBreak('long-break')}
               title="Save this session and start a 15-minute break"
               style={{
                 fontSize: 'var(--text-xs)',
-                borderColor: longBreakDue ? '#8b5cf6' : 'var(--color-surface-offset)',
-                color: longBreakDue ? '#a78bfa' : 'var(--color-text-muted)'
+                borderColor: longBreakDue ? 'var(--color-accent-ai)' : 'var(--color-surface-offset)',
+                color: longBreakDue ? 'var(--color-accent-ai-soft)' : 'var(--color-text-muted)'
               }}
             >
               <Coffee size={14} /> Long Break · 15m
@@ -188,7 +188,7 @@ export default function FocusRetro({ focusView }: { focusView: FocusViewState })
 
             <button
               onClick={handleSaveRetrospective}
-              className="btn-volt"
+              className="btn-primary"
             >
               <Check size={16} />
               Save &amp; Log Session

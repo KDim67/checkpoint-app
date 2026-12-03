@@ -5,7 +5,7 @@ import { useAppStore } from '../store/appStore'
 import { useAiEnabled } from '../lib/useAiEnabled'
 import type { Item, Tag as TagType } from '../../../shared/types'
 import BacklogFilters from './backlog/BacklogFilters'
-import BacklogTable from './backlog/BacklogTable'
+import BacklogTable, { MIN_COLUMN_WIDTHS } from './backlog/BacklogTable'
 import BulkActionsBar from './backlog/BulkActionsBar'
 import TaskDetailDrawer from './backlog/TaskDetailDrawer'
 import Skeleton from './ui/Skeleton'
@@ -82,6 +82,7 @@ export default function BacklogView() {
   const aiEnabled = useAiEnabled()
   const [allTags, setAllTags] = useState<TagType[]>([])
   const [loading, setLoading] = useState(true)
+  const hasLoadedOnceRef = useRef(false)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -104,13 +105,13 @@ export default function BacklogView() {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
 
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({
-    title: 250,
-    status: 120,
-    priority: 80,
-    tags: 150,
-    due_date: 110,
-    created_at: 100,
-    relations: 85
+    title: 320,
+    status: 130,
+    priority: 100,
+    tags: 170,
+    due_date: 155,
+    created_at: 115,
+    relations: 110
   })
   const [columnOrder, setColumnOrder] = useState<string[]>([
     'title',
@@ -194,7 +195,17 @@ export default function BacklogView() {
         visibility?: Record<string, boolean>
       } | null>(key, null)
       if (config) {
-        if (config.widths) setColumnWidths(config.widths)
+        if (config.widths) {
+          setColumnWidths(prev => {
+            const merged: Record<string, number> = { ...prev }
+            for (const [k, v] of Object.entries(config.widths ?? {})) {
+              if (typeof v === 'number' && Number.isFinite(v)) {
+                merged[k] = Math.max(MIN_COLUMN_WIDTHS[k] ?? 80, v)
+              }
+            }
+            return merged
+          })
+        }
         if (config.order) setColumnOrder(config.order)
         if (config.visibility) setVisibleColumns(config.visibility)
       }
@@ -229,7 +240,7 @@ export default function BacklogView() {
   }, [report])
 
   const loadTasks = useCallback(async () => {
-    setLoading(true)
+    if (!hasLoadedOnceRef.current) setLoading(true)
     try {
       const params = activeView
         ? {
@@ -259,6 +270,7 @@ export default function BacklogView() {
       const res = await queryTasks(activeWorkspace, params)
       setTasks(res.items)
       setTotalTasks(res.total)
+      hasLoadedOnceRef.current = true
     } catch (err) {
       report('load the tasks', err)
     } finally {
@@ -280,6 +292,7 @@ export default function BacklogView() {
   ])
 
   useEffect(() => {
+    hasLoadedOnceRef.current = false
     setSelectedIds([])
     setPage(1)
     loadWorkflowColumns()
@@ -575,8 +588,8 @@ export default function BacklogView() {
     quickAddRef.current?.focus()
   }, [pendingCreate, setPendingCreate])
 
-  const handleColumnWidthChange = (colKey: string, width: number) => {
-    const nextWidths = { ...columnWidths, [colKey]: width }
+  const handleColumnWidthChange = (updates: Record<string, number>) => {
+    const nextWidths = { ...columnWidths, ...updates }
     setColumnWidths(nextWidths)
     saveColumnLayout(nextWidths, columnOrder, visibleColumns)
   }
@@ -593,13 +606,41 @@ export default function BacklogView() {
   }
 
   const handleSortChange = (field: string) => {
-    if (sortBy === field) {
-      setSortDesc(!sortDesc)
-    } else {
-      setSortBy(field)
-      setSortDesc(true)
-    }
+    const nextDesc = sortBy === field ? !sortDesc : true
+    setSortBy(field)
+    setSortDesc(nextDesc)
     setPage(1)
+
+    // reorder immediately when every task fits on the current page so sort feels instant
+    if (totalTasks <= pageSize) {
+      const dir = nextDesc ? -1 : 1
+      setTasks(prev => {
+        const next = [...prev]
+        next.sort((a, b) => {
+          switch (field) {
+            case 'title':
+              return a.title.localeCompare(b.title) * dir
+            case 'status':
+              return a.status.localeCompare(b.status) * dir
+            case 'priority':
+              return (a.priority - b.priority) * dir
+            case 'due_date': {
+              const av = a.due_at ?? (nextDesc ? -Infinity : Infinity)
+              const bv = b.due_at ?? (nextDesc ? -Infinity : Infinity)
+              return (av - bv) * dir
+            }
+            case 'relations': {
+              const ar = (a as Item & { relations_count?: number }).relations_count ?? 0
+              const br = (b as Item & { relations_count?: number }).relations_count ?? 0
+              return (ar - br) * dir
+            }
+            default:
+              return (a.created_at - b.created_at) * dir
+          }
+        })
+        return next
+      })
+    }
   }
 
   const totalPages = Math.max(1, Math.ceil(totalTasks / pageSize))
@@ -619,26 +660,29 @@ export default function BacklogView() {
       <div
         style={{
           display: 'flex',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: 'var(--space-5)',
+          gap: 'var(--space-3)',
+          marginBottom: 'var(--space-4)',
           flexShrink: 0
         }}
       >
-        <div>
+        <div className="row" style={{ gap: 'var(--space-3)', flexWrap: 'wrap' }}>
           <h1
             style={{
               fontSize: 'var(--text-xl)',
               fontWeight: 'var(--weight-semibold)',
               letterSpacing: 'var(--tracking-tight)',
-              margin: '0 0 var(--space-1) 0',
+              margin: 0,
               color: 'var(--color-text-base)'
             }}
           >
             Backlog Registry
           </h1>
-          <div className="row">
-            <div style={{
+          <div
+            role="status"
+            aria-atomic="true"
+            style={{
               display: 'inline-flex',
               alignItems: 'center',
               background: 'var(--color-surface-2)',
@@ -648,58 +692,35 @@ export default function BacklogView() {
               fontSize: 'var(--text-2xs)',
               fontWeight: 'var(--weight-semibold)',
               color: 'var(--color-text-muted)',
-              letterSpacing: '0.04em'
-            }}>
-              {totalTasks} task{totalTasks !== 1 ? 's' : ''}
-            </div>
+              letterSpacing: '0.04em',
+              fontVariantNumeric: 'tabular-nums'
+            }}
+          >
+            {totalTasks} task{totalTasks !== 1 ? 's' : ''}
           </div>
         </div>
 
         <div className="row">
-          {aiEnabled && <button
-            onClick={() => setShowStandupModal(true)}
-            className="hover-brighten hover-lift"
-            style={{
-              background: 'var(--color-surface-2)',
-              border: '1px solid var(--color-surface-offset)',
-              color: 'var(--color-text-base)',
-              borderRadius: 'var(--radius-md)',
-              padding: 'var(--space-2) var(--space-4)',
-              fontSize: 'var(--text-xs)',
-              fontWeight: 'var(--weight-semibold)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-1-5)',
-              height: '32px',
-              transition: 'filter 120ms ease, transform 120ms ease'
-            }}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-secondary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
-            </svg>
-            AI Standup
-          </button>}
+          {aiEnabled && (
+            <button
+              type="button"
+              onClick={() => setShowStandupModal(true)}
+              className="btn-secondary"
+              style={{ height: '32px', padding: '0 var(--space-3)' }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--color-secondary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+              </svg>
+              AI Standup
+            </button>
+          )}
 
           <button
+            type="button"
             onClick={() => setShowArchive(true)}
             title="View archived tasks"
-            className="hover-brighten hover-lift"
-            style={{
-              background: 'var(--color-surface-2)',
-              border: '1px solid var(--color-surface-offset)',
-              color: 'var(--color-text-base)',
-              borderRadius: 'var(--radius-md)',
-              padding: 'var(--space-2) var(--space-4)',
-              fontSize: 'var(--text-xs)',
-              fontWeight: 'var(--weight-semibold)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 'var(--space-1-5)',
-              height: '32px',
-              transition: 'filter 120ms ease, transform 120ms ease'
-            }}
+            className="btn-secondary"
+            style={{ height: '32px', padding: '0 var(--space-3)' }}
           >
             <Archive size={13} />
             Archive
@@ -922,7 +943,7 @@ export default function BacklogView() {
                 const width = columnWidths[colKey] ?? 100
                 const label = colKey.charAt(0).toUpperCase() + colKey.slice(1).replace('_', ' ')
                 return (
-                  <div key={colKey} style={{ width, padding: '0 var(--space-3)', flexShrink: 0, boxSizing: 'border-box' }}>
+                  <div key={colKey} style={{ ...(colKey === 'title' ? { flex: '1 1 0', minWidth: width } : { width, flexShrink: 0 }), padding: '0 var(--space-3)', boxSizing: 'border-box' }}>
                     {label}
                   </div>
                 )
@@ -944,7 +965,7 @@ export default function BacklogView() {
                     const width = columnWidths[colKey] ?? 100
                     const skeletonW = colKey === 'title' ? `${Math.max(40, 80 - (i % 3) * 15)}%` : '60%'
                     return (
-                      <div key={colKey} style={{ width, padding: '0 var(--space-3)', flexShrink: 0, boxSizing: 'border-box' }}>
+                      <div key={colKey} style={{ ...(colKey === 'title' ? { flex: '1 1 0', minWidth: width } : { width, flexShrink: 0 }), padding: '0 var(--space-3)', boxSizing: 'border-box' }}>
                         <Skeleton width={skeletonW} height={14} />
                       </div>
                     )
@@ -1128,7 +1149,7 @@ export default function BacklogView() {
               borderLeft: '1px solid var(--color-surface-offset)',
               display: 'flex',
               flexDirection: 'column',
-              boxShadow: '-10px 0 30px rgba(0,0,0,0.5)'
+              boxShadow: 'var(--shadow-xl)'
             }}
             onClick={e => e.stopPropagation()}
             ref={archiveRef}

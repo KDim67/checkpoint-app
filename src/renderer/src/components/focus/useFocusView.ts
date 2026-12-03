@@ -76,14 +76,20 @@ export function useFocusView() {
       setPastSessions(sessions.slice(0, 5)) // top 5 recent
 
       // a preselected task starts the timer right away
-      const preselectedId = useAppStore.getState().preselectedTaskId
+      const store = useAppStore.getState()
+      const preselectedId = store.preselectedTaskId
+      const preselectedMins = store.preselectedFocusMinutes
       if (preselectedId) {
         const found = merged.find(item => item.id === preselectedId)
         if (found) {
           focusSetSelectedTasks([found])
           focusSetPreset('focus')
-          focusStart(durationMsFor(useAppStore.getState().focusSettings, 'focus'))
-          useAppStore.getState().setPreselectedTaskId(null)
+          const duration = preselectedMins && preselectedMins > 0
+            ? Math.min(180, Math.max(1, Math.round(preselectedMins))) * 60 * 1000
+            : durationMsFor(store.focusSettings, 'focus')
+          focusStart(duration)
+          store.setPreselectedTaskId(null)
+          store.setPreselectedFocusMinutes(null)
           toast(`Started focus session for: ${found.title}`, { type: 'success' })
         }
       }
@@ -394,7 +400,7 @@ ${retroNotes.trim() || '_No custom notes written._'}`
   // long break after every 4th focus interval
   const longBreakDue = cyclesCompleted > 0 && cyclesCompleted % focusSettings.longBreakInterval === 0
 
-  const activeColor = preset === 'focus' ? 'var(--color-secondary)' : (preset === 'short-break' ? '#10b981' : '#8b5cf6')
+  const activeColor = preset === 'focus' ? 'var(--color-secondary)' : (preset === 'short-break' ? 'var(--color-success)' : 'var(--color-accent-ai)')
 
   // today's focused minutes, from recent history
   const todayStats = useMemo(() => {

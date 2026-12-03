@@ -1,6 +1,5 @@
 import ConfirmDialog from './ui/ConfirmDialog'
 import { useFocusView } from './focus/useFocusView'
-import FocusStyles from './focus/FocusStyles'
 import FocusSetup from './focus/FocusSetup'
 import FocusActive from './focus/FocusActive'
 import FocusRetro from './focus/FocusRetro'
@@ -25,8 +24,6 @@ export default function FocusView() {
         gap: 'var(--space-6)'
       }}
     >
-      <FocusStyles />
-
       {step === 'setup' && (
         <FocusSetup focusView={focusView} />
       )}

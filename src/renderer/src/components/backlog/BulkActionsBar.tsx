@@ -47,7 +47,7 @@ export default function BulkActionsBar({
         alignItems: 'center',
         gap: 'var(--space-4)',
         zIndex: 500,
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 10px 10px -5px rgba(0, 0, 0, 0.5)'
+        boxShadow: 'var(--shadow-xl)'
       }}
     >
       <div className="row">
@@ -113,7 +113,7 @@ export default function BulkActionsBar({
                 display: 'flex',
                 flexDirection: 'column',
                 padding: '4px 0',
-                boxShadow: '0 10px 15px -3px rgba(0,0,0,0.5)'
+                boxShadow: 'var(--shadow-lg)'
               }}
             >
               {columns.map(col => (
@@ -179,7 +179,7 @@ export default function BulkActionsBar({
                 display: 'flex',
                 flexDirection: 'column',
                 padding: '4px 0',
-                boxShadow: '0 10px 15px -3px rgba(0,0,0,0.5)'
+                boxShadow: 'var(--shadow-lg)'
               }}
             >
               {PRIORITY_LEVELS.map(p => (
@@ -257,7 +257,7 @@ export default function BulkActionsBar({
                 display: 'flex',
                 flexDirection: 'column',
                 padding: '4px 0',
-                boxShadow: '0 10px 15px -3px rgba(0,0,0,0.5)'
+                boxShadow: 'var(--shadow-lg)'
               }}
             >
               {allTags.map(tag => (

@@ -104,7 +104,7 @@ export default function TaskDetailDrawer({ taskId, initialTask, columns, onClose
       setViewingPeers(prev => {
         const filtered = prev.filter(p => p.peerId !== peerId)
         if (taskId && d.targetId === taskId) {
-          return [...filtered, { peerId, name: d.name || 'Peer', color: d.color || '#3fb950' }]
+          return [...filtered, { peerId, name: d.name || 'Peer', color: d.color || 'var(--color-success)' }]
         }
         return filtered
       })
@@ -334,7 +334,7 @@ export default function TaskDetailDrawer({ taskId, initialTask, columns, onClose
     borderLeft: '1px solid var(--color-surface-offset)',
     display: 'flex',
     flexDirection: 'column',
-    boxShadow: '-10px 0 30px rgba(0,0,0,0.5)'
+    boxShadow: 'var(--shadow-xl)'
   }
 
   if (loading) {
@@ -580,7 +580,7 @@ export default function TaskDetailDrawer({ taskId, initialTask, columns, onClose
                   background: 'var(--color-surface-elevated)',
                   border: '1px solid var(--color-surface-offset)',
                   borderRadius: 'var(--radius-md)',
-                  boxShadow: '0 10px 15px -3px rgba(0,0,0,0.3)',
+                  boxShadow: 'var(--shadow-lg)',
                   padding: 'var(--space-2)',
                   zIndex: 200,
                   maxHeight: '320px',
