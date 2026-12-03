@@ -6,7 +6,7 @@ import { IpcChannels } from '../shared/ipcChannels'
 import { getSetting, setSetting, closeDb } from './db'
 import { DEFAULT_TITLE_BAR, readTitleBarColors, TITLE_BAR_SETTING } from './titleBarSync'
 import { initCheatsheets, getCheatsheetsDir } from './cheatsheetService'
-import { beginQuit, getMainWindow, isQuitting, sendToWindow, setMainWindow } from './windows'
+import { beginQuit, getMainWindow, isQuitting, revealMainWindow, sendToWindow, setMainWindow } from './windows'
 import { registerAppShortcuts } from './appShortcuts'
 import { getStartupSettings, launchedMinimised } from './tray'
 import { captureConsoleErrors } from './appLog'
@@ -81,10 +81,8 @@ if (!gotTheLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const win = getMainWindow()
-    if (win) {
-      if (win.isMinimized()) win.restore()
-      win.focus()
+    if (!revealMainWindow() && app.isReady()) {
+      createWindow()
     }
   })
 }
@@ -665,9 +663,8 @@ app.whenReady().then(async () => {
   }
 
   app.on('activate', () => {
-    // macOS dock click re-creates a missing window
-    const win = getMainWindow()
-    if (!win || win.isDestroyed()) {
+    // macOS dock click restores a hidden window or re-creates a missing one
+    if (!revealMainWindow()) {
       createWindow()
     }
   })

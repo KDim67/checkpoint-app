@@ -14,6 +14,16 @@ export function getMainWindow(): BrowserWindow | null {
   return mainWindow
 }
 
+/** brings a hidden-to-tray or minimised main window back to the foreground */
+export function revealMainWindow(window: BrowserWindow | null = mainWindow): boolean {
+  if (!window || window.isDestroyed()) return false
+  if (window.isMinimized()) window.restore()
+  window.show()
+  if (typeof window.moveTop === 'function') window.moveTop()
+  window.focus()
+  return true
+}
+
 /** no-op when there's no window */
 export function sendToWindow(channel: string, ...args: unknown[]): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
