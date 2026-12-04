@@ -26,19 +26,22 @@ function initStatements(): void {
   `)
 
   stmtWeeklyTasks = db.prepare(`
-    SELECT
-      strftime('%Y-W%W', datetime(updated_at / 1000, 'unixepoch')) as week,
-      COUNT(*) as count
-    FROM items
-    WHERE status = 'done' AND type IN ('task', 'card') AND (? IS NULL OR context = ?)
-    GROUP BY week
+    SELECT week, count FROM (
+      SELECT
+        strftime('%Y-W%W', datetime(updated_at / 1000, 'unixepoch', 'localtime')) as week,
+        COUNT(*) as count
+      FROM items
+      WHERE status = 'done' AND type IN ('task', 'card') AND (? IS NULL OR context = ?)
+      GROUP BY week
+      ORDER BY week DESC
+      LIMIT 8
+    )
     ORDER BY week ASC
-    LIMIT 8
   `)
 
   stmtLogHeatmap = db.prepare(`
     SELECT
-      date(created_at / 1000, 'unixepoch') as date,
+      date(created_at / 1000, 'unixepoch', 'localtime') as date,
       COUNT(*) as count
     FROM items
     WHERE type = 'log' AND created_at >= ? AND (? IS NULL OR context = ?)
@@ -57,14 +60,15 @@ function initStatements(): void {
     LIMIT 6
   `)
 
+  // Legacy 'open' and newer 'backlog' statuses represent the same Backlog column
   stmtColumnTime = db.prepare(`
     SELECT
-      status as column,
-      AVG(updated_at - created_at) as avgMs,
+      CASE WHEN LOWER(status) IN ('open', 'backlog') THEN 'backlog' ELSE status END as column,
+      AVG(MAX(0, updated_at - created_at)) as avgMs,
       COUNT(*) as count
     FROM items
     WHERE type IN ('task', 'card') AND status != 'archived' AND (? IS NULL OR context = ?)
-    GROUP BY status
+    GROUP BY CASE WHEN LOWER(status) IN ('open', 'backlog') THEN 'backlog' ELSE status END
     ORDER BY avgMs DESC
   `)
 
