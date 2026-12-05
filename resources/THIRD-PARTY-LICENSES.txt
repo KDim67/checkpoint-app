@@ -180,7 +180,7 @@ depd@2.0.0, MIT
 dequal@2.0.3, MIT
 detect-libc@2.1.2, Apache-2.0
 devlop@1.1.0, MIT
-dompurify@3.4.17, (MPL-2.0 OR Apache-2.0)
+dompurify@3.5.1, (MPL-2.0 OR Apache-2.0)
 dunder-proto@1.0.1, MIT
 ee-first@1.1.1, MIT
 electron-updater@6.8.11, MIT
@@ -590,7 +590,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: @chevrotain/cst-dts-gen@13.2.0, @chevrotain/gast@13.2.0, @chevrotain/regexp-to-ast@13.2.0, @chevrotain/types@13.2.0, @chevrotain/utils@13.2.0, chevrotain@13.2.0, dompurify@3.4.17, pdf-parse@2.4.5
+Applies to: @chevrotain/cst-dts-gen@13.2.0, @chevrotain/gast@13.2.0, @chevrotain/regexp-to-ast@13.2.0, @chevrotain/types@13.2.0, @chevrotain/utils@13.2.0, chevrotain@13.2.0, dompurify@3.5.1, pdf-parse@2.4.5
 ------------------------------------------------------------------------------
 
 Apache License
