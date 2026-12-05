@@ -141,7 +141,7 @@ describe('Calendar Modules UI (Shortcuts, Trash, Sidebar, Search, Analytics Time
       render(<ToastProvider><CalendarView /></ToastProvider>)
     })
 
-    const chip = screen.getByRole('button', { name: /^Architecture Review/ })
+    const chip = screen.getByRole('button', { name: 'Architecture Review, Task' })
     chip.focus()
 
     await act(async () => { fireEvent.keyDown(chip, { key: 'Delete' }) })
