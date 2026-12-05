@@ -1,10 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react'
-import Logo from './ui/Logo'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Wordmark } from './ui/Logo'
 import { getStringSetting } from '../lib/settings'
+import { readWorkspaceList } from '../lib/workspaceList'
 import { readItems, latestItem } from '../data/items'
+import * as mcpApi from '../data/mcp'
 import { useVisibleInterval } from '../lib/useVisibleInterval'
 
 interface WidgetData {
+  workspaceName: string
+  workspaceColor: string
   totalCount: number
   doneCount: number
   inProgressCount: number
@@ -17,30 +21,40 @@ function formatTime(): string {
   return new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: true })
 }
 
-async function fetchWidgetData(context: string): Promise<WidgetData> {
+async function fetchWidgetData(): Promise<WidgetData> {
   try {
-    const [taskRes, cardRes] = await Promise.all([
-      readItems(context, 'task'),
-      readItems(context, 'card')
+    const [activeSlug, workspaces] = await Promise.all([
+      getStringSetting('active_context', 'default').then(v => v || 'default'),
+      readWorkspaceList()
+    ])
+    const ws = workspaces.find(w => w.slug === activeSlug)
+    const workspaceName = ws?.name || activeSlug
+    const workspaceColor = ws?.color || 'var(--color-secondary)'
+
+    const [taskRes, cardRes, latestLog] = await Promise.all([
+      readItems(activeSlug, 'task'),
+      readItems(activeSlug, 'card'),
+      latestItem(activeSlug, 'log')
     ])
 
-    const allItems = [...taskRes, ...cardRes]
-    const activeItems = allItems.filter(i => i.status !== 'archived')
-
+    const activeItems = [...taskRes, ...cardRes].filter(i => i.status !== 'archived')
     const doneCount = activeItems.filter(i => i.status === 'done').length
     const inProgressCount = activeItems.filter(i => i.status === 'in_progress').length
-    const openCount = activeItems.filter(i => i.status === 'open' || i.status === 'todo').length
-    const totalCount = activeItems.length
+    const openCount = activeItems.filter(
+      i => i.status === 'open' || i.status === 'backlog' || i.status === 'todo'
+    ).length
 
-    const rawLog = (await latestItem(context, 'log'))?.title ?? null
+    const rawLog = latestLog?.title?.trim() ?? null
     const recentLog = rawLog
-      ? rawLog.length > 38
-        ? rawLog.substring(0, 35) + '…'
+      ? rawLog.length > 42
+        ? `${rawLog.slice(0, 39)}…`
         : rawLog
       : null
 
     return {
-      totalCount,
+      workspaceName,
+      workspaceColor,
+      totalCount: activeItems.length,
       doneCount,
       inProgressCount,
       openCount,
@@ -50,6 +64,8 @@ async function fetchWidgetData(context: string): Promise<WidgetData> {
   } catch (err) {
     console.error('Failed to fetch widget data:', err)
     return {
+      workspaceName: 'Default',
+      workspaceColor: 'var(--color-secondary)',
       totalCount: 0,
       doneCount: 0,
       inProgressCount: 0,
@@ -60,8 +76,10 @@ async function fetchWidgetData(context: string): Promise<WidgetData> {
   }
 }
 
-export default function WidgetView() {
+export default function WidgetView(): React.JSX.Element {
   const [data, setData] = useState<WidgetData>({
+    workspaceName: '',
+    workspaceColor: 'var(--color-secondary)',
     totalCount: 0,
     doneCount: 0,
     inProgressCount: 0,
@@ -69,91 +87,69 @@ export default function WidgetView() {
     recentLog: null,
     time: formatTime()
   })
-  
-  const [hovered, setHovered] = useState(false)
-  const contextRef = useRef<string>('default')
+  const busyRef = useRef(false)
+  const dirtyRef = useRef(false)
 
-  const refresh = async () => {
-    const d = await fetchWidgetData(contextRef.current)
-    setData(d)
-  }
-
-  useEffect(() => {
-    getStringSetting('active_context', '').then((ctx) => {
-      if (ctx) {
-        contextRef.current = ctx
+  const refresh = useCallback(async () => {
+    if (busyRef.current) {
+      dirtyRef.current = true
+      return
+    }
+    busyRef.current = true
+    dirtyRef.current = false
+    try {
+      setData(await fetchWidgetData())
+    } finally {
+      busyRef.current = false
+      if (dirtyRef.current && !document.hidden) {
+        dirtyRef.current = false
+        void refresh()
       }
-      refresh()
-    }).catch(() => refresh())
+    }
   }, [])
 
-  useVisibleInterval(refresh, 15000)
+  useEffect(() => {
+    void refresh()
+    const stopData = mcpApi.onDataChanged(() => {
+      if (document.hidden) dirtyRef.current = true
+      else void refresh()
+    })
+    const onVisible = (): void => {
+      if (!document.hidden && dirtyRef.current) void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopData()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [refresh])
+
+  useVisibleInterval(() => { void refresh() }, 15000)
 
   const percentage = data.totalCount > 0 ? Math.round((data.doneCount / data.totalCount) * 100) : 0
-  const radius = 18
+  const radius = 19
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (percentage / 100) * circumference
 
   return (
-    <div
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        width: '280px',
-        height: '160px',
-        padding: '12px 14px',
-        background: 'color-mix(in srgb, var(--color-background) 85%, transparent)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRadius: '16px',
-        border: hovered 
-          ? '1px solid color-mix(in srgb, var(--color-secondary) 40%, transparent)' 
-          : '1px solid color-mix(in srgb, var(--color-text-base) 10%, transparent)',
-        boxShadow: hovered
-          ? 'var(--shadow-2xl), 0 0 15px var(--color-secondary-muted)'
-          : 'var(--shadow-xl)',
-        boxSizing: 'border-box',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '10px',
-        fontFamily: 'var(--font-sans)',
-        userSelect: 'none',
-        overflow: 'hidden',
-        transition: 'all 200ms cubic-bezier(0.4, 0, 0.2, 1)'
-      }}
-    >
-      {/* full-width header so time and logo don't overlap */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexShrink: 0 }}>
-        <Logo size={14} showText />
-        <span style={{
-          fontSize: '12px',
-          fontWeight: 700,
-          color: 'var(--color-text-base)',
-          fontVariantNumeric: 'tabular-nums',
-          letterSpacing: '-0.01em',
-          whiteSpace: 'nowrap'
-        }}>
-          {data.time}
-        </span>
+    <div className="widget-card" role="region" aria-label="Checkpoint desktop widget">
+      <div className="widget-header">
+        <div className="widget-brand">
+          <Wordmark height={11} />
+          {data.workspaceName && (
+            <span className="widget-ws-pill" title={`Workspace: ${data.workspaceName}`}>
+              <span className="widget-ws-dot" style={{ background: data.workspaceColor }} aria-hidden="true" />
+              <span className="widget-ws-name">{data.workspaceName}</span>
+            </span>
+          )}
+        </div>
+        <span className="widget-clock">{data.time}</span>
       </div>
 
-      <div style={{ height: '1px', background: 'var(--color-surface-offset)', width: '100%', flexShrink: 0 }} />
-
-      <div style={{ display: 'flex', flex: 1, gap: '12px', minHeight: 0 }}>
-        {/* task progress ring */}
-        <div style={{
-          width: '74px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-          borderRight: '1px solid var(--color-surface-offset)',
-          paddingRight: '10px',
-          flexShrink: 0
-        }}>
-          <div style={{ position: 'relative', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="48" height="48" viewBox="0 0 48 48" style={{ transform: 'rotate(-90deg)' }}>
+      <div className="widget-body">
+        <div className="widget-ring-col">
+          <div className="widget-ring-wrap">
+            <svg width="48" height="48" viewBox="0 0 48 48" style={{ transform: 'rotate(-90deg)' }} aria-hidden="true">
               <circle
                 cx="24"
                 cy="24"
@@ -167,94 +163,39 @@ export default function WidgetView() {
                 cy="24"
                 r={radius}
                 fill="transparent"
-                stroke="var(--color-primary)"
+                stroke="var(--color-secondary)"
                 strokeWidth="3.5"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
                 strokeLinecap="round"
-                style={{ transition: 'stroke-dashoffset 400ms cubic-bezier(0.4, 0, 0.2, 1)' }}
+                style={{ transition: 'stroke-dashoffset 320ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}
               />
             </svg>
-            <div style={{
-              position: 'absolute',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '10.5px',
-              fontWeight: 700,
-              color: 'var(--color-text-base)',
-              fontVariantNumeric: 'tabular-nums'
-            }}>
-              {percentage}%
-            </div>
+            <span className="widget-ring-pct">{percentage}%</span>
           </div>
-          <div style={{
-            fontSize: '10px',
-            fontWeight: 700,
-            color: 'var(--color-text-muted)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            textAlign: 'center',
-            lineHeight: 1.2
-          }}>
-            {data.doneCount}/{data.totalCount}<br/>Done
-          </div>
+          <span className="widget-ring-caption">
+            {data.doneCount}/{data.totalCount} done
+          </span>
         </div>
 
-        {/* time, metrics, logs */}
-        <div style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          minWidth: 0,
-          paddingTop: '2px',
-          paddingBottom: '2px'
-        }}>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-priority-low)', boxShadow: '0 0 6px var(--color-priority-low)' }} />
-              <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
-                <strong>{data.inProgressCount}</strong> Active
-              </span>
+        <div className="widget-info-col">
+          <div className="widget-metrics">
+            <div className="widget-metric">
+              <span className="widget-metric-dot" style={{ background: 'var(--color-secondary)' }} aria-hidden="true" />
+              <span className="widget-metric-val">{data.inProgressCount}</span>
+              <span className="widget-metric-lbl">Active</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-priority-med)', boxShadow: '0 0 6px var(--color-priority-med)' }} />
-              <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>
-                <strong>{data.openCount}</strong> To Do
-              </span>
+            <div className="widget-metric">
+              <span className="widget-metric-dot" style={{ background: 'var(--color-text-muted)' }} aria-hidden="true" />
+              <span className="widget-metric-val">{data.openCount}</span>
+              <span className="widget-metric-lbl">To Do</span>
             </div>
           </div>
 
-          <div style={{
-            background: 'var(--color-surface-2)',
-            border: '1px solid var(--color-surface-offset)',
-            borderRadius: '8px',
-            padding: '6px 8px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1px',
-            minWidth: 0
-          }}>
-            <span style={{
-              fontSize: '10px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              color: 'var(--color-primary)'
-            }}>
-              Latest Activity Log
-            </span>
-            <span style={{
-              fontSize: '10.5px',
-              color: data.recentLog ? 'var(--color-text-base)' : 'var(--color-text-faint)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              display: 'block',
-              lineHeight: 1.3
-            }}>
-              {data.recentLog ? `↳ ${data.recentLog}` : 'No recent entries'}
+          <div className="widget-log-box">
+            <span className="widget-log-eyebrow">Latest Log</span>
+            <span className="widget-log-text" data-empty={!data.recentLog ? 'true' : undefined}>
+              {data.recentLog ?? 'No recent entries'}
             </span>
           </div>
         </div>

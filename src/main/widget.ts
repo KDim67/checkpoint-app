@@ -19,15 +19,17 @@ const DEFAULT_OPACITY = 0.9
 const POSITIONS: readonly WidgetPosition[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 function cornerFor(position: WidgetPosition): { x: number; y: number } {
-  const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize
-  const right  = sw - WIDGET_WIDTH  - WIDGET_MARGIN
-  const bottom = sh - WIDGET_HEIGHT - WIDGET_MARGIN
+  const { x: ax, y: ay, width: sw, height: sh } = screen.getPrimaryDisplay().workArea
+  const left   = ax + WIDGET_MARGIN
+  const top    = ay + WIDGET_MARGIN
+  const right  = ax + sw - WIDGET_WIDTH  - WIDGET_MARGIN
+  const bottom = ay + sh - WIDGET_HEIGHT - WIDGET_MARGIN
 
   switch (position) {
-    case 'top-left':    return { x: WIDGET_MARGIN, y: WIDGET_MARGIN }
-    case 'top-right':   return { x: right,         y: WIDGET_MARGIN }
-    case 'bottom-left': return { x: WIDGET_MARGIN, y: bottom }
-    default:            return { x: right,         y: bottom }
+    case 'top-left':    return { x: left,  y: top }
+    case 'top-right':   return { x: right, y: top }
+    case 'bottom-left': return { x: left,  y: bottom }
+    default:            return { x: right, y: bottom }
   }
 }
 
@@ -70,7 +72,8 @@ function createWidget(): BrowserWindow | null {
       preload:          preloadPath,
       contextIsolation: true,
       nodeIntegration:  false,
-      sandbox:          false
+      sandbox:          false,
+      backgroundThrottling: true
     }
   })
 

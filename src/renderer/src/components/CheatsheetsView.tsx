@@ -201,7 +201,7 @@ export default function CheatsheetsView() {
         <mark
           key={m}
           data-match={m}
-          style={{ background: 'rgba(205, 241, 43, 0.35)', color: 'var(--color-text-base)', borderRadius: '2px', padding: '0 1px' }}
+          className="cheatsheet-mark"
         >
           {textContent.slice(idx, idx + q.length)}
         </mark>
@@ -532,33 +532,43 @@ export default function CheatsheetsView() {
 
         <div className="cheatsheet-item-actions">
           <button
-            className="action-btn-small"
+            type="button"
+            className="cheatsheet-action-btn"
             onClick={(e) => handleTogglePin(pdf.name, e)}
             title={isPinned ? 'Unpin' : 'Pin to top'}
-            style={isPinned ? { color: 'var(--color-secondary)', opacity: 1 } : undefined}
+            aria-label={isPinned ? `Unpin ${pdf.name}` : `Pin ${pdf.name}`}
+            style={isPinned ? { color: 'var(--color-secondary)' } : undefined}
           >
-            <Pin size={12} />
+            <Pin size={12} aria-hidden="true" />
           </button>
+          {aiEnabled && (
+            <button
+              type="button"
+              className="cheatsheet-action-btn"
+              onClick={(e) => { e.stopPropagation(); handleAskAi(pdf.name) }}
+              title="Ask the AI Assistant about this cheatsheet"
+              aria-label={`Ask AI about ${pdf.name}`}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+            </button>
+          )}
           <button
-            className="action-btn-small"
-            onClick={(e) => { e.stopPropagation(); handleAskAi(pdf.name) }}
-            title="Ask the AI Assistant about this cheatsheet"
-          >
-            <Sparkles size={12} />
-          </button>
-          <button
-            className="action-btn-small"
+            type="button"
+            className="cheatsheet-action-btn"
             onClick={(e) => handleRenameClick(pdf, e)}
             title="Rename cheatsheet"
+            aria-label={`Rename ${pdf.name}`}
           >
-            <Edit3 size={12} />
+            <Edit3 size={12} aria-hidden="true" />
           </button>
           <button
-            className="action-btn-small delete-btn"
+            type="button"
+            className="cheatsheet-action-btn cheatsheet-action-btn--danger"
             onClick={(e) => handleDeleteClick(pdf, e)}
             title="Delete cheatsheet"
+            aria-label={`Delete ${pdf.name}`}
           >
-            <Trash2 size={12} />
+            <Trash2 size={12} aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -567,289 +577,34 @@ export default function CheatsheetsView() {
 
   return (
     <div
-      style={{
-        display: 'flex',
-        width: '100%',
-        height: '100%',
-        background: 'var(--color-background)',
-        overflow: 'hidden',
-        position: 'relative'
-      }}
+      className="cheatsheets-root"
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      <style>{`
-        .cheatsheets-sidebar {
-          width: 320px;
-          border-right: 1px solid var(--color-surface-offset);
-          display: flex;
-          flex-direction: column;
-          background: var(--color-surface-1);
-          flex-shrink: 0;
-        }
-        .cheatsheets-main {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          background: var(--color-background);
-          position: relative;
-        }
-        .search-container {
-          display: flex;
-          flex-direction: column;
-          gap: var(--space-2);
-          padding: var(--space-4) var(--space-4) var(--space-3);
-          border-bottom: 1px solid var(--color-surface-offset);
-        }
-        .search-input-wrapper {
-          position: relative;
-          flex: 1;
-        }
-        .search-icon {
-          position: absolute;
-          left: 10px;
-          top: 50%;
-          transform: translateY(-50%);
-          color: var(--color-text-faint);
-          pointer-events: none;
-        }
-        .search-input {
-          width: 100%;
-          background: var(--color-surface-2);
-          border: 1px solid var(--color-surface-offset);
-          border-radius: var(--radius-md);
-          padding: 7px 28px 7px 34px;
-          color: var(--color-text-base);
-          font-size: var(--text-xs);
-          outline: none;
-          transition: border-color var(--duration-fast);
-          box-sizing: border-box;
-        }
-        .search-input:focus {
-          border-color: var(--color-secondary);
-        }
-        .sort-btn {
-          background: transparent;
-          border: 1px solid transparent;
-          color: var(--color-text-faint);
-          border-radius: var(--radius-sm);
-          padding: 3px 8px;
-          font-size: var(--text-2xs);
-          font-weight: var(--weight-medium);
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          transition: all var(--duration-fast);
-        }
-        .sort-btn:hover { color: var(--color-text-base); }
-        .sort-btn.active {
-          color: var(--color-secondary);
-          background: var(--color-secondary-muted);
-          border-color: var(--color-secondary);
-        }
-        .cheatsheet-list {
-          flex: 1;
-          overflow-y: auto;
-          padding: var(--space-3);
-          display: flex;
-          flex-direction: column;
-          gap: var(--space-2);
-          outline: none;
-        }
-        .list-section-label {
-          font-size: var(--text-2xs);
-          font-weight: var(--weight-bold);
-          text-transform: uppercase;
-          letter-spacing: 0.06em;
-          color: var(--color-text-faint);
-          padding: 2px var(--space-1);
-        }
-        .cheatsheet-item {
-          display: flex;
-          align-items: center;
-          gap: var(--space-3);
-          padding: var(--space-3);
-          border-radius: var(--radius-md);
-          border: 1px solid var(--color-surface-offset);
-          background: var(--color-surface-2);
-          cursor: pointer;
-          transition: all var(--duration-fast) var(--ease-default);
-          position: relative;
-          flex-shrink: 0;
-        }
-        .cheatsheet-item:hover {
-          background: var(--color-surface-offset);
-          border-color: var(--color-balance);
-        }
-        .cheatsheet-item.active {
-          border-color: var(--color-secondary);
-          background: var(--color-secondary-muted);
-        }
-        .cheatsheet-item-actions {
-          display: flex;
-          gap: 2px;
-          opacity: 0;
-          transition: opacity var(--duration-fast);
-        }
-        .cheatsheet-item:hover .cheatsheet-item-actions {
-          opacity: 1;
-        }
-        .content-hit {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-          padding: var(--space-2) var(--space-3);
-          border-radius: var(--radius-md);
-          border: 1px dashed var(--color-surface-offset);
-          background: transparent;
-          cursor: pointer;
-          transition: all var(--duration-fast);
-          flex-shrink: 0;
-          text-align: left;
-        }
-        .content-hit:hover {
-          border-color: var(--color-secondary);
-          background: var(--color-surface-2);
-        }
-        .action-btn-small {
-          background: transparent;
-          border: none;
-          color: var(--color-text-faint);
-          padding: var(--space-1);
-          border-radius: var(--radius-sm);
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: all var(--duration-fast);
-        }
-        .action-btn-small:hover {
-          color: var(--color-text-base);
-          background: var(--color-surface-offset);
-        }
-        .action-btn-small.delete-btn:hover {
-          color: var(--color-error);
-          background: var(--color-error-muted);
-        }
-        .pdf-viewer-container {
-          flex: 1;
-          width: 100%;
-          height: 100%;
-          border: none;
-          background: var(--color-background);
-        }
-        .viewer-toolbar-btn {
-          background: transparent;
-          border: 1px solid var(--color-surface-offset);
-          color: var(--color-text-base);
-          border-radius: var(--radius-md);
-          padding: 4px 10px;
-          font-size: var(--text-2xs);
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: 5px;
-          transition: all var(--duration-fast);
-          white-space: nowrap;
-        }
-        .viewer-toolbar-btn:hover { border-color: var(--color-balance); }
-        .viewer-toolbar-btn.primary {
-          background: var(--color-secondary);
-          border-color: var(--color-secondary);
-          color: var(--color-text-inverted);
-          font-weight: var(--weight-bold);
-        }
-        .viewer-toolbar-btn.mode-active {
-          background: var(--color-secondary-muted);
-          border-color: var(--color-secondary);
-          color: var(--color-secondary);
-          font-weight: var(--weight-bold);
-        }
-        .drag-overlay {
-          position: absolute;
-          inset: 0;
-          background: rgba(11, 12, 16, 0.85);
-          backdrop-filter: blur(4px);
-          border: 2px dashed var(--color-secondary);
-          margin: var(--space-4);
-          border-radius: var(--radius-lg);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: var(--space-3);
-          z-index: 1000;
-          color: var(--color-secondary);
-          animation: fade-in 0.15s ease-out;
-          pointer-events: none;
-        }
-        .modal-overlay {
-          position: fixed;
-          inset: 0;
-          background: rgba(0, 0, 0, 0.65);
-          backdrop-filter: blur(4px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 2000;
-        }
-        .modal-box {
-          background: var(--color-surface-1);
-          border: 1px solid var(--color-surface-offset);
-          border-radius: var(--radius-lg);
-          padding: var(--space-5);
-          width: 100%;
-          max-width: 420px;
-          box-shadow: 0 10px 25px rgba(0,0,0,0.5);
-          display: flex;
-          flex-direction: column;
-          gap: var(--space-4);
-        }
-        .btn-glow {
-          background: var(--color-secondary);
-          color: var(--color-text-inverted);
-          border: none;
-          font-weight: var(--weight-bold);
-          border-radius: var(--radius-md);
-          padding: 8px 16px;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          gap: var(--space-2);
-          transition: all var(--duration-fast);
-        }
-        .btn-glow:hover {
-          filter: brightness(1.15);
-          box-shadow: 0 0 12px var(--color-secondary-muted);
-        }
-      `}</style>
-
       {dragOver && (
-        <div className="drag-overlay">
-          <UploadCloud size={48} className="animate-bounce" />
-          <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-bold)' }}>
+        <div className="cheatsheet-drag-overlay">
+          <UploadCloud size={48} className="animate-bounce" aria-hidden="true" />
+          <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--weight-bold)', margin: 0 }}>
             Drop PDF here to upload
           </h3>
-          <p className="text-hint">
+          <p className="text-hint" style={{ margin: 0 }}>
             Files will be copied to your local cheatsheets catalog
           </p>
         </div>
       )}
 
       <div className="cheatsheets-sidebar">
-        <div className="search-container">
+        <div className="cheatsheet-search-bar">
           <div className="row">
-            <div className="search-input-wrapper">
-              <Search size={14} className="search-icon" style={{ pointerEvents: 'none' }} />
+            <div className="cheatsheet-search-wrap">
+              <Search size={14} className="cheatsheet-search-icon" aria-hidden="true" />
               <input
                 type="text"
                 placeholder="Search names & contents…"
                 aria-label="Search cheatsheets"
-                className="search-input"
-                style={{ padding: '7px 28px 7px 34px', fontSize: 'var(--text-xs)' }}
+                className="cheatsheet-search-input"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 onKeyDown={e => {
@@ -870,47 +625,39 @@ export default function CheatsheetsView() {
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
                   title="Clear search"
                   aria-label="Clear search"
-                  style={{
-                    position: 'absolute',
-                    right: '8px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--color-text-faint)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 0
-                  }}
+                  className="cheatsheet-search-clear"
                 >
-                  <X size={13} />
+                  <X size={13} aria-hidden="true" />
                 </button>
               )}
             </div>
             <button
+              type="button"
               onClick={handleAddFile}
-              className="btn-glow"
-              style={{ padding: '8px' }}
+              className="cheatsheet-upload-btn"
               title="Upload PDF Cheatsheet"
+              aria-label="Upload PDF Cheatsheet"
             >
-              <Plus size={16} />
+              <Plus size={15} aria-hidden="true" />
             </button>
           </div>
 
           <div className="row-between">
-            <span className="text-micro-faint">
+            <span className="text-micro-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {cheatsheets.length} sheet{cheatsheets.length !== 1 ? 's' : ''}
               {searching && ' · searching…'}
             </span>
-            <div className="flex-2px">
+            <div className="flex-2px" role="group" aria-label="Sort cheatsheets">
               {(Object.keys(SORT_LABELS) as SortMode[]).map(mode => (
                 <button
                   key={mode}
-                  className={`sort-btn ${sortMode === mode ? 'active' : ''}`}
+                  type="button"
+                  className={`cheatsheet-sort-btn ${sortMode === mode ? 'active' : ''}`}
+                  aria-pressed={sortMode === mode}
                   onClick={() => handleSetSort(mode)}
                   title={`Sort by ${SORT_LABELS[mode].label.toLowerCase()}`}
                 >
@@ -947,24 +694,13 @@ export default function CheatsheetsView() {
             <SkeletonList label="Loading the cheatsheets" count={5} style={{ padding: 'var(--space-3)' }} />
           ) : pinnedList.length === 0 && unpinnedList.length === 0 && contentOnlyHits.length === 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, padding: 'var(--space-4)', textAlign: 'center', gap: 'var(--space-2)' }}>
-              <BookOpen size={32} className="text-faint" />
-              <p className="text-hint">
+              <BookOpen size={30} className="text-faint" aria-hidden="true" />
+              <p className="text-hint" style={{ margin: 0 }}>
                 {searchQuery ? 'No cheatsheets match your query.' : 'No cheatsheets added yet.'}
               </p>
               {!searchQuery && (
-                <button
-                  onClick={handleAddFile}
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid var(--color-surface-offset)',
-                    color: 'var(--color-secondary)',
-                    borderRadius: 'var(--radius-md)',
-                    padding: '6px 12px',
-                    fontSize: 'var(--text-xs)',
-                    cursor: 'pointer',
-                    marginTop: 'var(--space-2)'
-                  }}
-                >
+                <button type="button" onClick={handleAddFile} className="cheatsheet-toolbar-btn" style={{ marginTop: 'var(--space-1)' }}>
+                  <UploadCloud size={13} aria-hidden="true" />
                   Browse PDF
                 </button>
               )}
@@ -973,13 +709,16 @@ export default function CheatsheetsView() {
             <>
               {pinnedList.length > 0 && (
                 <>
-                  <div className="list-section-label">📌 Pinned</div>
+                  <div className="cheatsheet-section-label">
+                    <Pin size={10} style={{ color: 'var(--color-secondary)' }} aria-hidden="true" />
+                    Pinned
+                  </div>
                   {pinnedList.map(renderSheetItem)}
                 </>
               )}
               {unpinnedList.length > 0 && (
                 <>
-                  {pinnedList.length > 0 && <div className="list-section-label mt-2">All sheets</div>}
+                  {pinnedList.length > 0 && <div className="cheatsheet-section-label mt-2">All sheets</div>}
                   {unpinnedList.map(renderSheetItem)}
                 </>
               )}
@@ -987,18 +726,19 @@ export default function CheatsheetsView() {
               {/* content hits in sheets whose name didn't match */}
               {contentOnlyHits.length > 0 && (
                 <>
-                  <div className="list-section-label" style={{ marginTop: 'var(--space-2)', color: 'var(--color-secondary)' }}>
+                  <div className="cheatsheet-section-label" style={{ marginTop: 'var(--space-2)', color: 'var(--color-secondary)' }}>
                     Found inside
                   </div>
                   {contentOnlyHits.map(hit => (
                     <button
                       key={`hit-${hit.name}`}
-                      className="content-hit"
+                      type="button"
+                      className="cheatsheet-content-hit"
                       onClick={() => handleOpenContentHit(hit.name)}
                       title="Open in text view with matches highlighted"
                     >
                       <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-base)', fontWeight: 'var(--weight-medium)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <FileType2 size={12} className="icon-accent" />
+                        <FileType2 size={12} className="icon-accent" aria-hidden="true" />
                         <span className="truncate">{hit.name.replace(/\.pdf$/i, '')}</span>
                         <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-secondary)', fontWeight: 'var(--weight-bold)', flexShrink: 0 }}>
                           {hit.matchCount} match{hit.matchCount > 1 ? 'es' : ''}
@@ -1021,55 +761,48 @@ export default function CheatsheetsView() {
       <div className="cheatsheets-main">
         {selectedPdf ? (
           <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
-            <div
-              style={{
-                minHeight: '44px',
-                borderBottom: '1px solid var(--color-surface-offset)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 'var(--space-3)',
-                padding: '6px var(--space-4)',
-                background: 'var(--color-surface-1)',
-                flexShrink: 0,
-                flexWrap: 'wrap'
-              }}
-            >
+            <div className="cheatsheet-toolbar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }}>
-                <h2 style={{ fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-bold)', color: 'var(--color-text-base)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '280px', margin: 0 }}>
+                <h2 style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-base)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '320px', margin: 0 }}>
                   {selectedPdf.name.replace(/\.pdf$/i, '')}
                 </h2>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-faint)', whiteSpace: 'nowrap' }}>
+                <span className="clipboard-count-pill">
                   {formatSize(selectedPdf.size)}
                 </span>
               </div>
 
               <div className="row-wrap">
-                <div style={{ display: 'flex', gap: '2px', background: 'var(--color-surface-2)', borderRadius: 'var(--radius-md)', padding: '2px' }}>
+                <div className="analytics-segmented" role="group" aria-label="Viewer mode">
                   <button
-                    className={`viewer-toolbar-btn ${viewMode === 'pdf' ? 'mode-active' : ''}`}
-                    style={{ border: 'none' }}
+                    type="button"
+                    className={`cheatsheet-toolbar-btn ${viewMode === 'pdf' ? 'mode-active' : ''}`}
+                    style={{ border: 'none', background: viewMode === 'pdf' ? undefined : 'transparent' }}
+                    aria-pressed={viewMode === 'pdf'}
                     onClick={() => setViewMode('pdf')}
                   >
-                    <FileText size={12} /> PDF
+                    <FileText size={12} aria-hidden="true" /> PDF
                   </button>
                   <button
-                    className={`viewer-toolbar-btn ${viewMode === 'text' ? 'mode-active' : ''}`}
-                    style={{ border: 'none' }}
+                    type="button"
+                    className={`cheatsheet-toolbar-btn ${viewMode === 'text' ? 'mode-active' : ''}`}
+                    style={{ border: 'none', background: viewMode === 'text' ? undefined : 'transparent' }}
+                    aria-pressed={viewMode === 'text'}
                     onClick={() => setViewMode('text')}
                     title="Extracted text. Searchable and copyable"
                   >
-                    <FileType2 size={12} /> Text
+                    <FileType2 size={12} aria-hidden="true" /> Text
                   </button>
                 </div>
 
-                {aiEnabled && <button className="viewer-toolbar-btn primary" onClick={() => handleAskAi(selectedPdf.name)} title="Attach to the AI Assistant and ask questions about it">
-                  <Sparkles size={12} />
-                  Ask AI
-                </button>}
+                {aiEnabled && (
+                  <button type="button" className="cheatsheet-toolbar-btn primary" onClick={() => handleAskAi(selectedPdf.name)} title="Attach to the AI Assistant and ask questions about it">
+                    <Sparkles size={12} aria-hidden="true" />
+                    Ask AI
+                  </button>
+                )}
 
-                <button className="viewer-toolbar-btn" onClick={handleOpenExternal}>
-                  <ExternalLink size={12} />
+                <button type="button" className="cheatsheet-toolbar-btn" onClick={handleOpenExternal}>
+                  <ExternalLink size={12} aria-hidden="true" />
                   Open Native
                 </button>
               </div>
@@ -1087,13 +820,14 @@ export default function CheatsheetsView() {
                   flexShrink: 0
                 }}
               >
-                <div className="search-input-wrapper" style={{ maxWidth: '300px' }}>
-                  <Search size={13} className="search-icon" />
+                <div className="cheatsheet-search-wrap" style={{ maxWidth: '300px' }}>
+                  <Search size={13} className="cheatsheet-search-icon" aria-hidden="true" />
                   <input
                     type="text"
-                    className="search-input"
-                    style={{ padding: '5px 8px 5px 30px', fontSize: 'var(--text-xs)' }}
+                    className="cheatsheet-search-input"
+                    style={{ padding: '5px 8px 5px 30px' }}
                     placeholder="Find in document…"
+                    aria-label="Find in document"
                     value={textQuery}
                     onChange={e => { setTextQuery(e.target.value); setActiveMatch(0) }}
                     onKeyDown={e => {
@@ -1103,23 +837,23 @@ export default function CheatsheetsView() {
                   />
                 </div>
                 {textQuery.trim().length >= 2 && (
-                  <span style={{ fontSize: 'var(--text-xs)', color: matchCount > 0 ? 'var(--color-secondary)' : 'var(--color-text-faint)', fontWeight: 'var(--weight-bold)', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 'var(--text-xs)', color: matchCount > 0 ? 'var(--color-secondary)' : 'var(--color-text-faint)', fontWeight: 'var(--weight-bold)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {matchCount > 0 ? `${activeMatch + 1} / ${matchCount}` : 'No matches'}
                   </span>
                 )}
-                <button className="action-btn-small" onClick={() => gotoMatch(-1)} disabled={matchCount === 0} title="Previous match (Shift+Enter)">
-                  <ChevronUp size={14} />
+                <button type="button" className="cheatsheet-action-btn" onClick={() => gotoMatch(-1)} disabled={matchCount === 0} title="Previous match (Shift+Enter)" aria-label="Previous match">
+                  <ChevronUp size={14} aria-hidden="true" />
                 </button>
-                <button className="action-btn-small" onClick={() => gotoMatch(1)} disabled={matchCount === 0} title="Next match (Enter)">
-                  <ChevronDown size={14} />
+                <button type="button" className="cheatsheet-action-btn" onClick={() => gotoMatch(1)} disabled={matchCount === 0} title="Next match (Enter)" aria-label="Next match">
+                  <ChevronDown size={14} aria-hidden="true" />
                 </button>
 
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                  <span className="text-micro-faint">
+                  <span className="text-micro-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>
                     {textContent ? `${textContent.split(/\s+/).filter(Boolean).length.toLocaleString()} words` : ''}
                   </span>
-                  <button className="viewer-toolbar-btn" onClick={handleCopyText} disabled={!textContent}>
-                    {copied ? <Check size={12} className="text-success" /> : <Copy size={12} />}
+                  <button type="button" className="cheatsheet-toolbar-btn" onClick={handleCopyText} disabled={!textContent}>
+                    {copied ? <Check size={12} className="text-success" aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
                     {copied ? 'Copied!' : 'Copy Text'}
                   </button>
                 </div>
@@ -1130,7 +864,7 @@ export default function CheatsheetsView() {
               <iframe
                 title={selectedPdf.name}
                 src={`cheatsheet://show/${encodeURIComponent(selectedPdf.name)}`}
-                className="pdf-viewer-container"
+                className="cheatsheet-pdf-frame"
               />
             ) : (
               <div
@@ -1149,18 +883,7 @@ export default function CheatsheetsView() {
                     No extractable text found in this PDF (it may be a scanned image).
                   </div>
                 ) : (
-                  <pre
-                    style={{
-                      margin: 0,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      fontFamily: 'var(--font-mono)',
-                      fontSize: '12px',
-                      lineHeight: 1.7,
-                      color: 'var(--color-text-base)',
-                      maxWidth: '860px'
-                    }}
-                  >
+                  <pre className="cheatsheet-text-pre">
                     {highlightedParts}
                   </pre>
                 )}
@@ -1171,40 +894,43 @@ export default function CheatsheetsView() {
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1, padding: 'var(--space-6)', gap: 'var(--space-3)' }}>
             <div
               style={{
-                width: '64px',
-                height: '64px',
-                borderRadius: '50%',
+                width: '56px',
+                height: '56px',
+                borderRadius: 'var(--radius-lg)',
                 background: 'var(--color-surface-1)',
                 border: '1px solid var(--color-surface-offset)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--color-text-faint)',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
+                color: 'var(--color-text-muted)'
               }}
             >
-              <FileText size={32} />
+              <FileText size={26} aria-hidden="true" />
             </div>
-            <h3 className="text-item-strong">
+            <h3 className="text-item-strong" style={{ margin: 0 }}>
               No Cheatsheet Selected
             </h3>
-            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', textAlign: 'center', maxWidth: '320px', lineHeight: 1.6 }}>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', textAlign: 'center', maxWidth: '340px', lineHeight: 1.6, margin: 0 }}>
               Select a cheatsheet from the sidebar, or drag &amp; drop a PDF anywhere here to upload it.
-              The search box also looks <strong>inside</strong> every sheet, and “Ask AI” lets the assistant answer from one.
+              Search also looks <strong>inside</strong> every sheet, and Ask AI lets the assistant answer from one.
             </p>
+            <button type="button" onClick={handleAddFile} className="cheatsheet-upload-btn" style={{ marginTop: 'var(--space-1)' }}>
+              <UploadCloud size={14} aria-hidden="true" />
+              Upload PDF
+            </button>
           </div>
         )}
       </div>
 
       {renamePdf && (
-        <div className="modal-overlay" onClick={() => setRenamePdf(null)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
+        <div className="cheatsheet-modal-overlay" onClick={() => setRenamePdf(null)}>
+          <div className="cheatsheet-modal-box" role="dialog" aria-label="Rename Cheatsheet" onClick={e => e.stopPropagation()}>
             <div className="row-between">
-              <h3 className="text-item-bold">
+              <h3 className="text-item-bold" style={{ margin: 0 }}>
                 Rename Cheatsheet
               </h3>
-              <button onClick={() => setRenamePdf(null)} style={{ background: 'transparent', border: 'none', color: 'var(--color-text-faint)', cursor: 'pointer' }}>
-                <X size={16} />
+              <button type="button" className="cheatsheet-action-btn" onClick={() => setRenamePdf(null)} aria-label="Close rename dialog">
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
             <div className="col">
@@ -1213,32 +939,22 @@ export default function CheatsheetsView() {
               </label>
               <input
                 type="text"
-                className="search-input"
+                className="cheatsheet-search-input"
                 style={{ paddingLeft: '10px' }}
                 value={renameName}
                 onChange={e => setRenameName(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter') handleRenameSubmit()
+                  if (e.key === 'Escape') setRenamePdf(null)
                 }}
                 autoFocus
               />
             </div>
-            <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', marginTop: 'var(--space-2)' }}>
-              <button
-                onClick={() => setRenamePdf(null)}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid var(--color-surface-offset)',
-                  color: 'var(--color-text-muted)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '8px 16px',
-                  cursor: 'pointer',
-                  fontSize: 'var(--text-xs)'
-                }}
-              >
+            <div style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', marginTop: 'var(--space-1)' }}>
+              <button type="button" onClick={() => setRenamePdf(null)} className="btn-secondary">
                 Cancel
               </button>
-              <button onClick={handleRenameSubmit} className="btn-glow text-xs">
+              <button type="button" onClick={handleRenameSubmit} className="cheatsheet-upload-btn">
                 Save Name
               </button>
             </div>

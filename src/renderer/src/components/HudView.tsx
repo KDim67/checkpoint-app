@@ -77,6 +77,7 @@ export default function HudView() {
   const [listClosed, setListClosed] = useState(false)
   const shellRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const lastHeightRef = useRef(-1)
   const listId = useId()
 
   const parsed = parseCapture(value, mode)
@@ -122,7 +123,13 @@ export default function HudView() {
   useEffect(() => {
     const shell = shellRef.current
     if (!shell) return
-    const observer = new ResizeObserver(() => hudApi.resize(Math.ceil(shell.getBoundingClientRect().height)))
+    const observer = new ResizeObserver(() => {
+      const nextHeight = Math.ceil(shell.getBoundingClientRect().height)
+      if (nextHeight !== lastHeightRef.current) {
+        lastHeightRef.current = nextHeight
+        hudApi.resize(nextHeight)
+      }
+    })
     observer.observe(shell)
     return () => observer.disconnect()
   }, [])
@@ -270,8 +277,12 @@ export default function HudView() {
             spellCheck={false}
           />
 
-          <span className="hud-dest" title={destination ? `Saves to ${destination.name}` : undefined}>
-            <span className="hud-dot" style={{ '--hud-dot': (destination ?? current).color } as React.CSSProperties} aria-hidden="true" />
+          <span
+            className="hud-dest"
+            data-invalid={!destination ? 'true' : undefined}
+            title={destination ? `Saves to ${destination.name}` : `No workspace called "${parsed.workspace}"`}
+          >
+            <span className="hud-dot" style={{ '--hud-dot': destination ? destination.color : 'var(--color-error)' } as React.CSSProperties} aria-hidden="true" />
             <span className="hud-dest-name">{destination ? destination.name : current.name}</span>
           </span>
         </div>

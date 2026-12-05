@@ -3,14 +3,19 @@ import { join } from 'path'
 import { IpcChannels } from '../shared/ipcChannels'
 
 let hudWindow: BrowserWindow | null = null
+let lastHudHeight = 0
 
 const HUD_WIDTH = 600
 /** the bar alone, and the bar with its longest list of suggestions */
 const HUD_MIN_HEIGHT = 64
 const HUD_MAX_HEIGHT = 420
 
+function isHudAlive(): boolean {
+  return Boolean(hudWindow && (typeof hudWindow.isDestroyed !== 'function' || !hudWindow.isDestroyed()))
+}
+
 function createHudWindow(): BrowserWindow {
-  if (hudWindow) return hudWindow
+  if (isHudAlive() && hudWindow) return hudWindow
 
   const preloadPath = join(__dirname, '../preload/index.mjs')
 
@@ -29,12 +34,15 @@ function createHudWindow(): BrowserWindow {
       preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      backgroundThrottling: true
     }
   })
 
+  lastHudHeight = HUD_MIN_HEIGHT
   hudWindow.on('closed', () => {
     hudWindow = null
+    lastHudHeight = 0
   })
 
   hudWindow.on('blur', () => {
@@ -51,10 +59,10 @@ function createHudWindow(): BrowserWindow {
 }
 
 export function showHud(): void {
-  if (!hudWindow) {
+  if (!isHudAlive()) {
     createHudWindow()
   }
-  if (hudWindow) {
+  if (isHudAlive() && hudWindow) {
     hudWindow.show()
     hudWindow.focus()
   }
@@ -62,14 +70,14 @@ export function showHud(): void {
 
 /** also sends a reset signal; the HUD sizes itself to what it shows after that */
 export function hideHud(): void {
-  if (hudWindow && hudWindow.isVisible()) {
+  if (isHudAlive() && hudWindow && hudWindow.isVisible()) {
     hudWindow.hide()
     hudWindow.webContents.send(IpcChannels.HUD_RESET)
   }
 }
 
 export function toggleHud(): void {
-  if (hudWindow && hudWindow.isVisible()) {
+  if (isHudAlive() && hudWindow && hudWindow.isVisible()) {
     hideHud()
   } else {
     showHud()
@@ -114,7 +122,10 @@ export function disableHud(): void {
 
 /** the HUD asks for its content's height; a bad or huge ask can't hide it or cover the screen */
 export function resizeHud(height: number): void {
-  if (!hudWindow || typeof height !== 'number' || !Number.isFinite(height)) return
+  if (!isHudAlive() || !hudWindow || typeof height !== 'number' || !Number.isFinite(height)) return
+  const next = Math.round(Math.min(HUD_MAX_HEIGHT, Math.max(HUD_MIN_HEIGHT, height)))
+  if (next === lastHudHeight) return
+  lastHudHeight = next
   // setSize only ever grows a transparent window that can't be resized by hand; this shrinks it too
-  hudWindow.setContentSize(HUD_WIDTH, Math.round(Math.min(HUD_MAX_HEIGHT, Math.max(HUD_MIN_HEIGHT, height))))
+  hudWindow.setContentSize(HUD_WIDTH, next)
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Search,
   Trash2,
@@ -76,7 +76,9 @@ export default function ClipboardView() {
   const [history, setHistory] = useState<ClipboardItem[]>([])
   const [loading, setLoading] = useState(true)
   const [searchHistory, setSearchHistory] = useState('')
+  const [kindFilter, setKindFilter] = useState<ContentKind | 'all'>('all')
   const [searchSnippets, setSearchSnippets] = useState('')
+  const historySearchRef = useRef<HTMLInputElement>(null)
 
   const [newLabel, setNewLabel] = useState('')
   const [newContent, setNewContent] = useState('')
@@ -110,6 +112,19 @@ export default function ClipboardView() {
 
   // backup poll paused when hidden
   useVisibleInterval(loadHistory, 30000)
+
+  // Press "/" to jump straight to history search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      e.preventDefault()
+      historySearchRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const handleTogglePin = async (id: string, isPinned: boolean) => {
     try {
@@ -246,10 +261,22 @@ export default function ClipboardView() {
   const pinnedItems = useMemo(() => history.filter(item => item.is_pinned === 1), [history])
   const unpinnedItems = useMemo(() => history.filter(item => item.is_pinned === 0), [history])
 
+  const kindCounts = useMemo(() => {
+    const counts: Partial<Record<ContentKind, number>> = {}
+    for (const item of unpinnedItems) {
+      const k = analyzeContent(item.content).kind
+      counts[k] = (counts[k] ?? 0) + 1
+    }
+    return counts
+  }, [unpinnedItems])
+
   const filteredHistory = useMemo(() => {
     const q = searchHistory.toLowerCase()
-    return unpinnedItems.filter(item => item.content.toLowerCase().includes(q))
-  }, [unpinnedItems, searchHistory])
+    return unpinnedItems.filter(item => {
+      if (kindFilter !== 'all' && analyzeContent(item.content).kind !== kindFilter) return false
+      return item.content.toLowerCase().includes(q)
+    })
+  }, [unpinnedItems, searchHistory, kindFilter])
 
   const filteredSnippets = useMemo(() => {
     const q = searchSnippets.toLowerCase()
@@ -268,19 +295,15 @@ export default function ClipboardView() {
     const isLong = lineCount > 6 || item.content.length > 400
     const isSnippet = variant === 'snippet'
     const accentIsColor = meta.kind === 'color'
+    const badgeBg = accentIsColor || meta.kind === 'text'
+      ? 'var(--color-surface-2)'
+      : `color-mix(in srgb, ${meta.accent} 14%, transparent)`
 
     return (
       <div
         key={item.id}
-        className="clipboard-view-card border-offset"
-        style={{
-          position: 'relative',
-          flexShrink: 0,
-          background: 'var(--color-surface-1)',
-          borderRadius: 'var(--radius-lg)',
-          overflow: 'hidden',
-          transition: 'border-color var(--duration-fast), box-shadow var(--duration-fast)'
-        }}
+        className="clipboard-view-card"
+        data-copied={isCopied ? 'true' : undefined}
       >
         <div style={{ position: 'absolute', top: 0, left: 0, bottom: 0, width: '3px', background: meta.accent }} />
 
@@ -309,8 +332,8 @@ export default function ClipboardView() {
                       minWidth: 0
                     }}
                   />
-                  <button onClick={() => handleSaveLabel(item.id)} className="btn-icon" style={{ width: '20px', height: '20px' }} title="Save label">
-                    <Check size={11} color="var(--color-success)" />
+                  <button type="button" onClick={() => handleSaveLabel(item.id)} className="btn-icon" style={{ width: '20px', height: '20px' }} title="Save label" aria-label="Save label">
+                    <Check size={11} color="var(--color-success)" aria-hidden="true" />
                   </button>
                 </div>
               ) : isSnippet ? (
@@ -330,32 +353,30 @@ export default function ClipboardView() {
                     {item.label || <em style={{ color: 'var(--color-text-faint)', fontWeight: 'var(--weight-regular)' }}>Untitled snippet</em>}
                   </span>
                   <button
+                    type="button"
                     onClick={() => handleStartEditLabel(item.id, item.label, item.content)}
                     style={{ background: 'transparent', border: 'none', color: 'var(--color-text-faint)', cursor: 'pointer', padding: 0, display: 'flex', flexShrink: 0 }}
                     title="Rename"
+                    aria-label="Rename snippet"
                   >
-                    <Edit2 size={10} />
+                    <Edit2 size={10} aria-hidden="true" />
                   </button>
                 </div>
               ) : (
                 <>
                   {accentIsColor && (
-                    <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: meta.accent, border: '1px solid rgba(255,255,255,0.2)', flexShrink: 0 }} />
+                    <span style={{ width: '12px', height: '12px', borderRadius: '3px', background: meta.accent, border: '1px solid var(--color-surface-offset)', flexShrink: 0 }} aria-hidden="true" />
                   )}
-                  <span style={{
-                    fontSize: 'var(--text-2xs)',
-                    fontWeight: 'var(--weight-bold)',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                    color: accentIsColor ? 'var(--color-text-muted)' : meta.accent,
-                    background: accentIsColor ? 'var(--color-surface-offset)' : `${meta.accent}1a`,
-                    padding: '1px 6px',
-                    borderRadius: 'var(--radius-full)',
-                    flexShrink: 0
-                  }}>
+                  <span
+                    className="clipboard-kind-badge"
+                    style={{
+                      color: accentIsColor || meta.kind === 'text' ? 'var(--color-text-muted)' : meta.accent,
+                      background: badgeBg
+                    }}
+                  >
                     {meta.label}
                   </span>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
                     {formatTime(item.created_at)}
                   </span>
                 </>
@@ -365,45 +386,55 @@ export default function ClipboardView() {
             <div style={{ display: 'flex', gap: '2px', flexShrink: 0 }}>
               {meta.kind === 'link' && (
                 <button
+                  type="button"
                   onClick={() => handleOpenLink(item.content)}
                   className="btn-icon"
-                  style={{ width: '24px', height: '24px', color: '#3b82f6' }}
+                  style={{ width: '24px', height: '24px', color: 'var(--color-info, #3b82f6)' }}
                   title="Open link in browser"
+                  aria-label="Open link in browser"
                 >
-                  <ExternalLink size={12} />
+                  <ExternalLink size={12} aria-hidden="true" />
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => handleTogglePin(item.id, isSnippet)}
                 className="btn-icon"
                 style={{ width: '24px', height: '24px', color: isSnippet ? 'var(--color-secondary)' : 'var(--color-text-faint)' }}
                 title={isSnippet ? 'Unpin snippet' : 'Pin as snippet'}
+                aria-label={isSnippet ? 'Unpin snippet' : 'Pin as snippet'}
               >
-                <Star size={12} fill={isSnippet ? 'var(--color-secondary)' : 'none'} />
+                <Star size={12} fill={isSnippet ? 'var(--color-secondary)' : 'none'} aria-hidden="true" />
               </button>
               <button
+                type="button"
                 onClick={() => handleCopyOnly(item.id, item.content)}
                 className="btn-icon"
                 style={{ width: '24px', height: '24px', color: isCopied ? 'var(--color-success)' : 'var(--color-text-muted)' }}
                 title={isCopied ? 'Copied!' : 'Copy to clipboard'}
+                aria-label={isCopied ? 'Copied to clipboard' : 'Copy to clipboard'}
               >
-                {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                {isCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
               </button>
               <button
+                type="button"
                 onClick={() => handleCopyAndClose(item.content)}
                 className="btn-icon"
                 style={{ width: '24px', height: '24px', color: 'var(--color-primary)' }}
                 title="Paste & hide window"
+                aria-label="Paste and hide window"
               >
-                <Send size={12} />
+                <Send size={12} aria-hidden="true" />
               </button>
               <button
+                type="button"
                 onClick={() => handleDeleteItem(item.id)}
                 className="btn-icon"
                 style={{ width: '24px', height: '24px', color: 'var(--color-error)' }}
                 title={isSnippet ? 'Delete snippet' : 'Delete entry'}
+                aria-label={isSnippet ? 'Delete snippet' : 'Delete entry'}
               >
-                <Trash2 size={12} />
+                <Trash2 size={12} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -479,43 +510,22 @@ export default function ClipboardView() {
   }
 
   return (
-    <div style={{
-      display: 'flex',
-      flex: 1,
-      height: '100%',
-      overflow: 'hidden',
-      background: 'var(--color-background)',
-      color: 'var(--color-text-base)',
-      fontFamily: 'var(--font-sans)'
-    }}>
+    <div className="clipboard-root">
 
       {/* left: unpinned history */}
-      <div style={{
-        flex: 1.5,
-        display: 'flex',
-        flexDirection: 'column',
-        borderRight: '1px solid var(--color-surface-offset)',
-        height: '100%',
-        overflow: 'hidden'
-      }}>
-        <div style={{
-          padding: 'var(--space-4)',
-          borderBottom: '1px solid var(--color-surface-offset)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-3)',
-          background: 'var(--color-surface-1)'
-        }}>
+      <div className="clipboard-pane clipboard-pane--history">
+        <div className="clipboard-pane-head">
           <div className="row-between">
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--weight-semibold)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', margin: 0 }}>
-              <Clipboard size={18} color="var(--color-primary)" />
+              <Clipboard size={17} color="var(--color-secondary)" aria-hidden="true" />
               Clipboard History
-              <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', background: 'var(--color-surface-offset)', padding: '2px 6px', borderRadius: 'var(--radius-full)' }}>
+              <span className="clipboard-count-pill">
                 {unpinnedItems.length}/{HISTORY_LIMIT}
               </span>
             </h2>
             {unpinnedItems.length > 0 && (
               <button
+                type="button"
                 onClick={handleClearHistory}
                 className="bg-clear hover-bg-error-muted"
                 style={{
@@ -530,17 +540,18 @@ export default function ClipboardView() {
                   borderRadius: 'var(--radius-sm)'
                 }}
               >
-                <Trash2 size={12} />
+                <Trash2 size={12} aria-hidden="true" />
                 Clear Unpinned
               </button>
             )}
           </div>
 
           <div className="row-relative">
-            <Search size={14} className="input-icon" />
+            <Search size={14} className="input-icon" aria-hidden="true" />
             <input
+              ref={historySearchRef}
               type="text"
-              placeholder="Search history…"
+              placeholder="Search history… (press /)"
               aria-label="Search clipboard history"
               value={searchHistory}
               onChange={e => setSearchHistory(e.target.value)}
@@ -549,40 +560,68 @@ export default function ClipboardView() {
             />
             {searchHistory && (
               <button
+                type="button"
                 onClick={() => setSearchHistory('')}
                 className="btn-icon"
                 style={{ position: 'absolute', right: '6px', width: '22px', height: '22px', color: 'var(--color-text-faint)' }}
                 title="Clear search"
+                aria-label="Clear history search"
               >
-                <X size={13} />
+                <X size={13} aria-hidden="true" />
               </button>
             )}
           </div>
+
+          {unpinnedItems.length > 0 && (
+            <div className="clipboard-filter-row" role="group" aria-label="Filter clipboard by type">
+              {([
+                { id: 'all', label: 'All' },
+                { id: 'code', label: 'Code' },
+                { id: 'link', label: 'Links' },
+                { id: 'color', label: 'Colors' },
+                { id: 'email', label: 'Email' },
+                { id: 'text', label: 'Text' }
+              ] as const)
+                .filter(opt => opt.id === 'all' || (kindCounts[opt.id] ?? 0) > 0 || kindFilter === opt.id)
+                .map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className="clipboard-filter-pill"
+                    aria-pressed={kindFilter === opt.id}
+                    onClick={() => setKindFilter(opt.id)}
+                  >
+                    <span>{opt.label}</span>
+                    {opt.id !== 'all' && (kindCounts[opt.id] ?? 0) > 0 && (
+                      <span style={{ opacity: 0.75, fontVariantNumeric: 'tabular-nums' }}>{kindCounts[opt.id]}</span>
+                    )}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
 
         <div style={{ flex: 1, overflow: 'auto', padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {loading ? (
             <SkeletonBlocks label="Loading the clipboard history" count={5} height="4.5rem" />
           ) : filteredHistory.length === 0 ? (
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              gap: 'var(--space-3)',
-              color: 'var(--color-text-faint)',
-              padding: 'var(--space-12)'
-            }}>
-              <Clipboard size={32} />
+            <div className="clipboard-empty">
+              <Clipboard size={30} style={{ color: 'var(--color-text-faint)' }} aria-hidden="true" />
               <div>
-                <p style={{ margin: '0 0 4px 0', fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)' }}>
-                  {searchHistory ? 'No matches' : 'No history yet'}
+                <p style={{ margin: '0 0 4px 0', fontSize: 'var(--text-sm)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-base)' }}>
+                  {searchHistory || kindFilter !== 'all' ? 'No matches' : 'No history yet'}
                 </p>
                 <p style={{ margin: 0, fontSize: 'var(--text-xs)', maxWidth: '240px' }}>
-                  {searchHistory ? 'Try a different search term.' : 'Anything you copy will appear here automatically.'}
+                  {searchHistory || kindFilter !== 'all'
+                    ? 'Try a different search term or reset the type filter.'
+                    : 'Anything you copy will appear here automatically.'}
                 </p>
               </div>
+              {kindFilter !== 'all' && (
+                <button type="button" className="btn-secondary" onClick={() => setKindFilter('all')}>
+                  Show all types
+                </button>
+              )}
             </div>
           ) : (
             filteredHistory.map(item => renderCard(item, 'history'))
@@ -591,31 +630,19 @@ export default function ClipboardView() {
       </div>
 
       {/* right: pinned snippets */}
-      <div style={{
-        flex: 1,
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        overflow: 'hidden',
-        background: 'var(--color-surface-1)'
-      }}>
+      <div className="clipboard-pane clipboard-pane--snippets">
 
-        <div style={{
-          padding: 'var(--space-4)',
-          borderBottom: '1px solid var(--color-surface-offset)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-3)'
-        }}>
+        <div className="clipboard-pane-head">
           <div className="row-between">
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--weight-semibold)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', margin: 0 }}>
-              <Star size={16} color="var(--color-secondary)" fill="var(--color-secondary)" />
+              <Star size={16} color="var(--color-secondary)" fill="var(--color-secondary)" aria-hidden="true" />
               Pinned Snippets
-              <span style={{ fontSize: 'var(--text-2xs)', color: 'var(--color-text-muted)', background: 'var(--color-surface-offset)', padding: '2px 6px', borderRadius: 'var(--radius-full)' }}>
+              <span className="clipboard-count-pill">
                 {pinnedItems.length}
               </span>
             </h2>
             <button
+              type="button"
               onClick={() => setIsAdding(!isAdding)}
               className="btn-icon"
               style={{
@@ -626,8 +653,9 @@ export default function ClipboardView() {
                 background: isAdding ? 'var(--color-surface-offset)' : 'transparent'
               }}
               title={isAdding ? 'Close' : 'Add snippet manually'}
+              aria-label={isAdding ? 'Close snippet form' : 'Add snippet manually'}
             >
-              {isAdding ? <X size={15} /> : <Plus size={15} />}
+              {isAdding ? <X size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
             </button>
           </div>
 
@@ -726,44 +754,31 @@ export default function ClipboardView() {
 
         <div style={{ flex: 1, overflow: 'auto', padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {filteredSnippets.length === 0 ? (
-            <div style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              gap: 'var(--space-2)',
-              color: 'var(--color-text-faint)',
-              padding: 'var(--space-8)',
-              marginTop: 'var(--space-4)'
-            }}>
-              <Star size={24} />
+            <div className="clipboard-empty">
+              <Star size={24} style={{ color: 'var(--color-text-faint)' }} aria-hidden="true" />
               <div>
-                <p style={{ margin: '0 0 2px 0', fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-semibold)' }}>
+                <p style={{ margin: '0 0 2px 0', fontSize: 'var(--text-xs)', fontWeight: 'var(--weight-semibold)', color: 'var(--color-text-base)' }}>
                   {searchSnippets ? 'No matches' : 'No pinned snippets'}
                 </p>
-                <p style={{ margin: 0, fontSize: 'var(--text-xs)', maxWidth: '210px' }}>
-                  {searchSnippets ? 'Try a different search term.' : 'Star a history item, or add one manually with the + button.'}
+                <p style={{ margin: 0, fontSize: 'var(--text-xs)', maxWidth: '220px' }}>
+                  {searchSnippets ? 'Try a different search term.' : 'Star a history item, or save a reusable snippet.'}
                 </p>
               </div>
+              {!searchSnippets && !isAdding && (
+                <button type="button" className="btn-secondary" onClick={() => setIsAdding(true)}>
+                  <Plus size={13} aria-hidden="true" />
+                  Add Snippet
+                </button>
+              )}
             </div>
           ) : (
             filteredSnippets.map(item => renderCard(item, 'snippet'))
           )}
         </div>
 
-        <div style={{
-          padding: 'var(--space-3)',
-          borderTop: '1px solid var(--color-surface-offset)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-2)',
-          fontSize: 'var(--text-xs)',
-          color: 'var(--color-text-faint)',
-          background: 'var(--color-surface-2)'
-        }}>
-          <Info size={12} color="var(--color-primary)" className="no-shrink" />
-          <span>Click any entry's text to copy it. Double-click a snippet title to rename.</span>
+        <div className="clipboard-footer-hint">
+          <Info size={12} color="var(--color-secondary)" className="no-shrink" aria-hidden="true" />
+          <span>Click any entry&apos;s text to copy it. Press / to search, or double-click a snippet title to rename.</span>
         </div>
 
         <ConfirmDialog
