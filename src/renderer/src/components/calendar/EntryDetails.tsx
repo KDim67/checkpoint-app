@@ -709,10 +709,27 @@ export function EntryContextMenu({
 
 /** a whole day's list, for a cell that couldn't show everything */
 export function DayList({ title, entries, at, onClose }: { title: string; entries: CalendarEntry[]; at: { x: number; y: number }; onClose: () => void }): React.JSX.Element {
+  const actions = useCalendarActions()
+  const deletable = entries.filter(e => e.ref.kind === 'item')
   return (
     <Popover at={at} label={title} onClose={onClose}>
       <div className="cal-day-list">
-        <div className="cal-popover-title">{title}</div>
+        <div className="cal-day-list-head">
+          <div className="cal-popover-title">{title}</div>
+          {deletable.length >= 2 && actions.deleteEntries && (
+            <button
+              type="button"
+              className="cal-day-clear-btn"
+              onClick={() => {
+                actions.deleteEntries?.(deletable, title)
+                onClose()
+              }}
+            >
+              <Trash2 size={12} aria-hidden="true" />
+              Delete all ({deletable.length})
+            </button>
+          )}
+        </div>
         <div className="cal-list-scroll">
           {entries.map(entry => <EntryChip key={entry.id} entry={entry} />)}
         </div>

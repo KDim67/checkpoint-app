@@ -60,6 +60,7 @@ interface Props {
 /** one entry: its colour, its state in form as well as word, movable by drag or Alt and the arrow keys when its date is the calendar's to change */
 export default function EntryChip({ entry, block = false, compact = false, span = 1, continuesBefore = false, continuesAfter = false, style }: Props): React.JSX.Element {
   const actions = useCalendarActions()
+  const isSelected = actions.isSelected?.(entry.id) ?? false
   const time = timeOf(entry, block && !compact)
   const workspace = actions.workspaceLabel(entry)
   const state = entry.state ? STATE_WORD[entry.state] : undefined
@@ -140,6 +141,7 @@ export default function EntryChip({ entry, block = false, compact = false, span 
       data-compact={block && compact ? 'true' : undefined}
       data-continues-before={continuesBefore ? 'true' : undefined}
       data-continues-after={continuesAfter ? 'true' : undefined}
+      data-selected={isSelected ? 'true' : undefined}
       draggable={entry.movable}
       title={tooltip}
       aria-label={label}
@@ -147,6 +149,10 @@ export default function EntryChip({ entry, block = false, compact = false, span 
       style={{ ...cssVars({ '--cal-chip-color': accentColor, '--cal-span': String(span) }), ...fullCoverStyle, ...style }}
       onClick={e => {
         e.stopPropagation()
+        if (entry.ref.kind === 'item' && actions.toggleSelect && (e.ctrlKey || e.metaKey || actions.hasSelection?.())) {
+          actions.toggleSelect(entry)
+          return
+        }
         actions.open(entry, e.currentTarget)
       }}
       onContextMenu={e => {

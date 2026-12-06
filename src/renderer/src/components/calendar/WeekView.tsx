@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Building2, Home, MapPin } from 'lucide-react'
+import { Building2, Home, MapPin, X } from 'lucide-react'
 import EntryChip, { SlotView } from './EntryChip'
 import { DayList, PendingTasksPopover } from './EntryDetails'
+import Popover from './Popover'
 import { cssVars, isEntryDrag, useCalendarActions } from './actions'
 import { cellSlots, inTimeGrid, laneRow, layoutTimedDay, pendingOverdueEntries, weekdayNames, type DayContents } from './layout'
 import {
@@ -204,11 +205,17 @@ export default function WeekView({
                   type="button"
                   className="cal-loc-badge"
                   data-set={loc ? 'true' : undefined}
+                  aria-expanded={locationPicker?.dayKeyStr === dk}
                   title="Set working location (Office / Home / Custom)"
+                  onMouseDown={e => e.stopPropagation()}
                   onClick={e => {
                     e.stopPropagation()
                     const r = e.currentTarget.getBoundingClientRect()
-                    setLocationPicker({ dayKeyStr: dk, customText: loc?.label ?? '', at: { x: r.left, y: r.bottom + 4 } })
+                    setLocationPicker(prev => (
+                      prev?.dayKeyStr === dk
+                        ? null
+                        : { dayKeyStr: dk, customText: loc?.label ?? '', at: { x: r.left, y: r.bottom + 4 } }
+                    ))
                   }}
                 >
                   {locIcon}
@@ -521,26 +528,42 @@ export default function WeekView({
         />
       )}
       {locationPicker && onSetWorkingLocation && (
-        <div
+        <Popover
+          at={locationPicker.at}
+          label="Set working location"
           className="cal-loc-popover"
-          role="dialog"
-          aria-label="Set working location"
-          style={{ position: 'fixed', left: locationPicker.at.x, top: locationPicker.at.y, zIndex: 120 }}
+          onClose={() => setLocationPicker(null)}
         >
+          <div className="cal-loc-popover-head">
+            <span className="cal-loc-popover-title">Working location</span>
+            <button
+              type="button"
+              className="cal-loc-close-btn"
+              aria-label="Close working location"
+              title="Close (Esc)"
+              onClick={() => setLocationPicker(null)}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
           <div className="row-4px" style={{ marginBottom: '6px' }}>
-            {(['office', 'home'] as WorkingLocationType[]).map(t => (
-              <button
-                key={t}
-                type="button"
-                className="renewal-filter"
-                onClick={() => {
-                  onSetWorkingLocation(locationPicker.dayKeyStr, { type: t })
-                  setLocationPicker(null)
-                }}
-              >
-                {t === 'office' ? 'Office' : 'Home'}
-              </button>
-            ))}
+            {(['office', 'home'] as WorkingLocationType[]).map(t => {
+              const active = workingLocations[locationPicker.dayKeyStr]?.type === t
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  className="renewal-filter"
+                  aria-pressed={active}
+                  onClick={() => {
+                    onSetWorkingLocation(locationPicker.dayKeyStr, { type: t })
+                    setLocationPicker(null)
+                  }}
+                >
+                  {t === 'office' ? 'Office' : 'Home'}
+                </button>
+              )
+            })}
             <button
               type="button"
               className="btn-ghost"
@@ -570,7 +593,7 @@ export default function WeekView({
             />
             <button type="submit" className="btn-primary" style={{ padding: '2px 8px', fontSize: 'var(--text-2xs)' }}>Set</button>
           </form>
-        </div>
+        </Popover>
       )}
     </div>
   )

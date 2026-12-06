@@ -1,7 +1,7 @@
 /** everything in the app that has a date, on one calendar you can plan on */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, PanelLeft, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, PanelLeft, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import MonthView from './calendar/MonthView'
 import WeekView from './calendar/WeekView'
 import AgendaView from './calendar/AgendaView'
@@ -87,9 +87,9 @@ const MINUTE = 60_000
 const REFOCUS_MS = 5000
 
 const VIEWS: { id: CalendarViewKind; label: string; key: string }[] = [
-  { id: 'month', label: 'Month', key: 'M' },
-  { id: 'week', label: 'Week', key: 'W' },
   { id: 'day', label: 'Day', key: 'D' },
+  { id: 'week', label: 'Week', key: 'W' },
+  { id: 'month', label: 'Month', key: 'M' },
   { id: 'year', label: 'Year', key: 'Y' },
   { id: 'custom', label: 'Custom', key: 'U' },
   { id: 'agenda', label: 'Agenda', key: 'A' }
@@ -178,6 +178,7 @@ export default function CalendarView(): React.JSX.Element {
   const [activeDrawer, setActiveDrawer] = useState<{ kind: 'card' | 'task'; id: string; item?: import('../../../shared/types').Item } | null>(null)
   const [managing, setManaging] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const request = useRef(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const seedAttemptedRef = useRef(false)
@@ -424,11 +425,41 @@ export default function CalendarView(): React.JSX.Element {
   const page = useCallback((direction: 1 | -1) => setAnchor(a => step(view, a, direction, customSpan)), [view, customSpan])
 
   const deleteCalendarItemRef = useRef<(entry: CalendarEntry) => Promise<void>>(async () => {})
+  const deleteCalendarItemsRef = useRef<(entries: CalendarEntry[], label?: string) => Promise<void>>(async () => {})
+
+  const selectedEntries = useMemo(
+    () => answer.entries.filter(e => e.ref.kind === 'item' && selectedIds.has(e.id)),
+    [answer.entries, selectedIds]
+  )
+
+  const toggleSelect = useCallback((entry: CalendarEntry) => {
+    if (entry.ref.kind !== 'item') return
+    setSelectedIds(prev => {
+      const next = new Set(prev)
+      if (next.has(entry.id)) next.delete(entry.id)
+      else next.add(entry.id)
+      return next
+    })
+  }, [])
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(prev => (prev.size > 0 ? new Set() : prev))
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (managing || trashOpen || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
+      if (e.key === 'Escape' && !open && selectedIds.size > 0) {
+        e.preventDefault()
+        clearSelection()
+        return
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target)) {
+        if (!open && selectedEntries.length > 0) {
+          e.preventDefault()
+          void deleteCalendarItemsRef.current(selectedEntries)
+          return
+        }
         const activeEntryId = (e.target as HTMLElement | null)?.closest?.('[data-entry-id]')?.getAttribute('data-entry-id')
         const targetEntry = open?.kind === 'details'
           ? open.entry
@@ -461,7 +492,7 @@ export default function CalendarView(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, managing, trashOpen, goToday, page, changeView, today, selectedEntry, answer.entries])
+  }, [open, managing, trashOpen, goToday, page, changeView, today, selectedEntry, answer.entries, selectedIds.size, selectedEntries, clearSelection])
 
   const workspaceColor = useMemo(() => new Map(workspaceList.map(w => [w.slug, w.color])), [workspaceList])
   const workspaceName = useMemo(() => new Map(workspaceList.map(w => [w.slug, w.name])), [workspaceList])
@@ -615,6 +646,10 @@ export default function CalendarView(): React.JSX.Element {
     nudge,
     toggleDone: entry => { void toggleItemDone(entry) },
     reschedule: (entry, preset) => { void reschedulePreset(entry, preset) },
+    isSelected: entryId => selectedIds.has(entryId),
+    hasSelection: () => selectedIds.size > 0,
+    toggleSelect,
+    deleteEntries: (entries, label) => { void deleteCalendarItemsRef.current(entries, label) },
     resize: (entry, durationMinutes) => {
       if (entry.ref.kind !== 'item') return
       const itemId = entry.ref.id
@@ -653,7 +688,7 @@ export default function CalendarView(): React.JSX.Element {
       return `var(--cal-layer-${entry.layer})`
     },
     workspaceLabel: entry => (allWorkspaces && entry.workspace ? workspaceName.get(entry.workspace) ?? entry.workspace : null)
-  }), [activeWorkspace, answer.entries, allWorkspaces, load, move, nudge, openItemDrawer, reschedulePreset, setPendingRenewalId, setView, toast, toggleItemDone, visibleCalendarSet, workspaceColor, workspaceName])
+  }), [activeWorkspace, answer.entries, allWorkspaces, load, move, nudge, openItemDrawer, reschedulePreset, selectedIds, setPendingRenewalId, setView, toast, toggleItemDone, toggleSelect, visibleCalendarSet, workspaceColor, workspaceName])
 
   const addFromCalendar = async (target: DropTarget, input: QuickAddSubmit): Promise<boolean> => {
     const baseDue = input.dueOverride ?? dueForNew(target)
@@ -969,6 +1004,38 @@ export default function CalendarView(): React.JSX.Element {
     void load()
   }, [load, toast])
 
+  const restoreManyFromTrash = useCallback(async (ids: string[]): Promise<void> => {
+    const idSet = new Set(ids)
+    const targets = trashedRef.current.filter(t => idSet.has(t.id))
+    if (targets.length === 0) return
+    setTrashedItems(prev => {
+      const next = prev.filter(t => !idSet.has(t.id))
+      void setJsonSetting(TRASH_SETTING, next)
+      return next
+    })
+    await Promise.all(targets.map(target =>
+      itemsApi.updateItem(target.id, {
+        status: target.status || 'open',
+        ...(target.metadata ? { metadata: target.metadata } : {})
+      }).catch(async () => {
+        await itemsApi.createItem({
+          type: target.type,
+          context: target.context,
+          title: target.title,
+          body: target.body,
+          status: target.status || 'open',
+          priority: target.priority as import('../../../shared/types').ItemPriority,
+          position: Date.now(),
+          due_at: target.dueAt,
+          metadata: target.metadata ?? '{}'
+        })
+      })
+    ))
+    window.dispatchEvent(new Event('kanban-refresh'))
+    toast(`Restored ${targets.length} item${targets.length === 1 ? '' : 's'}`)
+    void load()
+  }, [load, toast])
+
   const purgeFromTrash = useCallback(async (id: string): Promise<void> => {
     setTrashedItems(prev => {
       const next = prev.filter(t => t.id !== id)
@@ -1026,6 +1093,113 @@ export default function CalendarView(): React.JSX.Element {
   }, [activeWorkspace, load, restoreFromTrash, toast])
 
   deleteCalendarItemRef.current = deleteCalendarItem
+
+  const deleteCalendarItems = useCallback(async (entries: CalendarEntry[], label?: string): Promise<void> => {
+    const seen = new Set<string>()
+    const items = entries.filter(e => {
+      if (e.ref.kind !== 'item') return false
+      if (seen.has(e.ref.id)) return false
+      seen.add(e.ref.id)
+      return true
+    })
+    if (items.length === 0) return
+    if (items.length === 1 && !label) {
+      clearSelection()
+      await deleteCalendarItem(items[0])
+      return
+    }
+    const workspaces = Array.from(new Set(items.map(e => e.workspace ?? activeWorkspace)))
+    const existingById = new Map<string, Awaited<ReturnType<typeof itemsApi.readItems>>[number]>()
+    await Promise.all(workspaces.map(async ws => {
+      const [tasks, cards] = await Promise.all([
+        itemsApi.readItems(ws, 'task').catch(() => []),
+        itemsApi.readItems(ws, 'card').catch(() => [])
+      ])
+      for (const item of [...tasks, ...cards]) existingById.set(item.id, item)
+    }))
+    const nowMs = Date.now()
+    const trashedBatch: TrashedCalendarEntry[] = items.map(entry => {
+      const itemId = entry.ref.kind === 'item' ? entry.ref.id : entry.id
+      const ws = entry.workspace ?? activeWorkspace
+      const existing = existingById.get(itemId)
+      return {
+        id: itemId,
+        title: existing?.title ?? entry.title,
+        context: existing?.context ?? ws,
+        type: existing?.type === 'card' ? 'card' : 'task',
+        status: existing?.status ?? (entry.state === 'done' ? 'done' : 'open'),
+        priority: existing?.priority ?? entry.priority ?? 0,
+        dueAt: existing?.due_at ?? entry.start,
+        body: existing?.body ?? entry.notes ?? '',
+        metadata: existing?.metadata ?? null,
+        deletedAt: nowMs
+      }
+    })
+    const removedItemIds = new Set(trashedBatch.map(t => t.id))
+    const removedEntryIds = new Set(items.map(e => e.id))
+    setTrashedItems(prev => {
+      const next = [...trashedBatch, ...prev.filter(t => !removedItemIds.has(t.id))].slice(0, 100)
+      void setJsonSetting(TRASH_SETTING, next)
+      return next
+    })
+    setAnswer(prev => ({
+      ...prev,
+      entries: prev.entries.filter(e => !removedEntryIds.has(e.id) && !(e.ref.kind === 'item' && removedItemIds.has(e.ref.id)))
+    }))
+    setSelectedIds(prev => {
+      if (prev.size === 0) return prev
+      const next = new Set(prev)
+      for (const id of removedEntryIds) next.delete(id)
+      return next
+    })
+    await Promise.all(trashedBatch.map(t => itemsApi.updateItem(t.id, { status: 'archived' }).catch(() => {})))
+    window.dispatchEvent(new Event('kanban-refresh'))
+    const restoredIds = trashedBatch.map(t => t.id)
+    toast(
+      label
+        ? `Moved ${trashedBatch.length} items from ${label} to Trash`
+        : `Moved ${trashedBatch.length} items to Trash`,
+      {
+        action: {
+          label: 'Undo',
+          onClick: () => { void restoreManyFromTrash(restoredIds) }
+        }
+      }
+    )
+    void load()
+  }, [activeWorkspace, clearSelection, deleteCalendarItem, load, restoreManyFromTrash, toast])
+
+  deleteCalendarItemsRef.current = deleteCalendarItems
+
+  const bulkMarkDone = useCallback(async (entries: CalendarEntry[]): Promise<void> => {
+    const items = entries.filter(e => e.ref.kind === 'item')
+    if (items.length === 0) return
+    const allDone = items.every(e => e.state === 'done')
+    const nextStatus = allDone ? 'open' : 'done'
+    const ids = new Set(items.map(e => e.id))
+    setAnswer(prev => ({
+      ...prev,
+      entries: prev.entries.map(e => (ids.has(e.id) ? { ...e, state: nextStatus === 'done' ? 'done' : 'open' } : e))
+    }))
+    clearSelection()
+    await Promise.all(items.map(e => (e.ref.kind === 'item' ? itemsApi.updateItem(e.ref.id, { status: nextStatus }).catch(() => {}) : Promise.resolve())))
+    toast(nextStatus === 'done' ? `Completed ${items.length} item${items.length === 1 ? '' : 's'}` : `Reopened ${items.length} item${items.length === 1 ? '' : 's'}`)
+    void load()
+  }, [clearSelection, load, toast])
+
+  const bulkRescheduleToday = useCallback(async (entries: CalendarEntry[]): Promise<void> => {
+    const items = entries.filter(e => e.ref.kind === 'item' && e.movable)
+    if (items.length === 0) return
+    const targetDay = localDayOf(Date.now())
+    clearSelection()
+    await Promise.all(items.map(entry => {
+      if (entry.ref.kind !== 'item') return Promise.resolve()
+      const due = isAllDay(entry.start) ? allDay(targetDay) : dueForDrop(entry.start, { day: targetDay, minutes: null, allDayRow: false })
+      return calendarApi.move(entry.ref.id, due).catch(() => {})
+    }))
+    toast(`Moved ${items.length} item${items.length === 1 ? '' : 's'} to Today`)
+    void load()
+  }, [clearSelection, load, toast])
 
   const openRepeats = (entry: CalendarEntry): void => {
     setOpen(null)
@@ -1249,6 +1423,48 @@ export default function CalendarView(): React.JSX.Element {
             {view === 'agenda' && <AgendaView days={days} today={today} contents={contents} />}
           </div>
         </div>
+
+        {selectedEntries.length > 0 && (
+          <div className="cal-bulk-bar" role="region" aria-label="Bulk calendar actions">
+            <span className="cal-bulk-count">{selectedEntries.length} selected</span>
+            <span className="cal-bulk-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="cal-bulk-btn"
+              onClick={() => { void bulkMarkDone(selectedEntries) }}
+            >
+              <Check size={13} aria-hidden="true" />
+              {selectedEntries.every(e => e.state === 'done') ? 'Mark open' : 'Mark done'}
+            </button>
+            {selectedEntries.some(e => e.movable) && (
+              <button
+                type="button"
+                className="cal-bulk-btn"
+                onClick={() => { void bulkRescheduleToday(selectedEntries) }}
+              >
+                <CalendarCheck size={13} aria-hidden="true" />
+                Move to Today
+              </button>
+            )}
+            <button
+              type="button"
+              className="cal-bulk-btn cal-bulk-btn--danger"
+              onClick={() => { void deleteCalendarItems(selectedEntries) }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
+              Delete
+            </button>
+            <button
+              type="button"
+              className="cal-bulk-close"
+              aria-label="Clear selection"
+              title="Clear selection (Esc)"
+              onClick={clearSelection}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {open?.kind === 'quick' && (
           <QuickAdd

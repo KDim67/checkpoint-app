@@ -17,6 +17,10 @@ export interface CalendarActions {
   resize?(entry: CalendarEntry, durationMinutes: number): void
   toggleDone?(entry: CalendarEntry): void
   reschedule?(entry: CalendarEntry, preset: 'today' | 'tomorrow' | 'next-week'): void
+  isSelected?(entryId: string): boolean
+  hasSelection?(): boolean
+  toggleSelect?(entry: CalendarEntry): void
+  deleteEntries?(entries: CalendarEntry[], label?: string): void
   colorOf(entry: CalendarEntry): string
   /** the workspace's name, shown on a chip only while every workspace is on screen */
   workspaceLabel(entry: CalendarEntry): string | null

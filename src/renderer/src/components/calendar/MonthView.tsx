@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { SlotView } from './EntryChip'
 import { PendingTasksPopover } from './EntryDetails'
 import { isEntryDrag, useCalendarActions } from './actions'
@@ -72,6 +73,8 @@ export default function MonthView({ days, month, today, weekStart, contents, den
           const logs = cell?.counts.log?.length ?? 0
           const commits = cell?.counts.commits?.length ?? 0
           const isToday = sameDay(day, today)
+          const deletableItems = (cell?.entries ?? []).filter(e => e.ref.kind === 'item')
+          const dateLabel = longDate(day)
           return (
             <div
               key={key}
@@ -81,7 +84,7 @@ export default function MonthView({ days, month, today, weekStart, contents, den
               data-today={isToday ? 'true' : undefined}
               data-weekend={isWeekendDay(day) ? 'true' : undefined}
               data-drop={dropKey === key ? 'true' : undefined}
-              aria-label={longDate(day)}
+              aria-label={dateLabel}
               onClick={e => actions.add({ day, minutes: null, allDayRow: false }, { x: e.clientX, y: e.clientY })}
               onDragOver={e => {
                 if (!isEntryDrag(e)) return
@@ -98,8 +101,26 @@ export default function MonthView({ days, month, today, weekStart, contents, den
                 actions.drop({ day, minutes: null, allDayRow: false }, e)
               }}
             >
-              <span className="cal-day-number" aria-current={isToday ? 'date' : undefined}>{day.day}</span>
-              <span className="cal-cell-add-hint" aria-hidden="true">+</span>
+              <div className="cal-cell-head">
+                <span className="cal-day-number" aria-current={isToday ? 'date' : undefined}>{day.day}</span>
+                <div className="cal-cell-head-actions">
+                  {deletableItems.length >= 2 && actions.deleteEntries && (
+                    <button
+                      type="button"
+                      className="cal-cell-clear-btn"
+                      title={`Delete all ${deletableItems.length} items`}
+                      aria-label={`Delete all ${deletableItems.length} items on ${dateLabel}`}
+                      onClick={e => {
+                        e.stopPropagation()
+                        actions.deleteEntries?.(deletableItems, dateLabel)
+                      }}
+                    >
+                      <Trash2 size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                  <span className="cal-cell-add-hint" aria-hidden="true">+</span>
+                </div>
+              </div>
               {isToday && bundlePending && (
                 <button
                   type="button"
