@@ -41,9 +41,17 @@ interface Props {
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const DAY_MINUTES = 24 * 60
-// where a working day starts; the grid opens here unless now is on screen
-const OPEN_AT_HOUR = 7
 const ALL_DAY_LIMIT = 3
+
+/** pick initial scroll hour so opening Week/Day at midnight lands on working hours, not 12 AM–8 AM */
+export function initialScrollHour(showsToday: boolean, nowMs: number, workStartHour: number): number {
+  const workAnchor = Math.max(0, Math.min(20, workStartHour - 1))
+  if (!showsToday) return workAnchor
+  const nowHour = new Date(nowMs).getHours()
+  if (nowHour < workAnchor) return workAnchor
+  if (nowHour >= workAnchor + 6) return Math.max(workAnchor, Math.min(20, nowHour - 2))
+  return workAnchor
+}
 
 const hourLabel = (h: number, use24h: boolean, tz?: string): string => {
   const d = new Date()
@@ -141,11 +149,11 @@ export default function WeekView({
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const hour = showsToday ? Math.max(0, new Date(now).getHours() - 1) : OPEN_AT_HOUR
+    const hour = initialScrollHour(showsToday, now, workStartHour)
     el.scrollTop = (el.scrollHeight / 24) * hour
-    // once per week shown, not on every tick of the clock
+    // once per view/range shown, not on every tick of the clock
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days[0]?.year, days[0]?.month, days[0]?.day])
+  }, [days[0]?.year, days[0]?.month, days[0]?.day, days.length, workStartHour])
 
   const dropZone = (key: string, target: (e: React.DragEvent<HTMLElement>) => DropTarget, dayKeyStr?: string) => ({
     'data-drop': dropKey === key ? 'true' : undefined,

@@ -56,7 +56,8 @@ vi.mock('../src/renderer/src/lib/settings', () => ({
 }))
 
 import CalendarView from '../src/renderer/src/components/CalendarView'
-import WeekView from '../src/renderer/src/components/calendar/WeekView'
+import WeekView, { initialScrollHour } from '../src/renderer/src/components/calendar/WeekView'
+import { EntryContextMenu } from '../src/renderer/src/components/calendar/EntryDetails'
 import { CalendarActionsContext, type CalendarActions } from '../src/renderer/src/components/calendar/actions'
 import { byDay, visibleDays } from '../src/renderer/src/components/calendar/layout'
 import { ToastProvider } from '../src/renderer/src/components/ui/Toast'
@@ -212,5 +213,60 @@ describe('Calendar feedback items 1-4', () => {
     expect(screen.getByRole('dialog', { name: 'Set working location' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close working location' }))
     expect(screen.queryByRole('dialog', { name: 'Set working location' })).toBeNull()
+  })
+
+  it('renders right-click context menu with aligned icons, section dividers, Del hint, and keyboard navigation', () => {
+    const entry = makeItem('t1', 'Design Sync')
+    const onClose = vi.fn()
+    const onDelete = vi.fn(async () => {})
+    const onReschedule = vi.fn(async () => {})
+
+    render(
+      <EntryContextMenu
+        entry={entry}
+        at={{ x: 100, y: 100 }}
+        onClose={onClose}
+        onOpenDetails={vi.fn()}
+        onToggleDone={vi.fn(async () => {})}
+        onReschedule={onReschedule}
+        onConvertType={vi.fn(async () => {})}
+        onDuplicate={vi.fn(async () => {})}
+        onOpenSource={vi.fn()}
+        onDelete={onDelete}
+      />
+    )
+
+    const menu = screen.getByRole('menu', { name: 'Actions for Design Sync' })
+    const items = within(menu).getAllByRole('menuitem')
+    expect(items.length).toBeGreaterThanOrEqual(9)
+    // Every menu item has a dedicated aligned icon slot
+    for (const item of items) {
+      expect(item.querySelector('.cal-menu-icon')).not.toBeNull()
+    }
+    // Section dividers separate Primary / Reschedule / Item actions / Destructive
+    expect(within(menu).getAllByRole('separator').length).toBe(3)
+    expect(within(menu).getByText('Del')).toBeTruthy()
+
+    // First item receives focus on open, ArrowDown / ArrowUp / End / Home move focus cleanly
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1])
+    fireEvent.keyDown(menu, { key: 'End' })
+    expect(document.activeElement).toBe(items[items.length - 1])
+    fireEvent.keyDown(menu, { key: 'Home' })
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(menu, { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[items.length - 1])
+  })
+
+  it('computes working-hours initial scroll hour instead of midnight in Week/Day view', () => {
+    const lateNight = new Date(2026, 11, 6, 1, 45).getTime()
+    const midMorning = new Date(2026, 11, 6, 10, 30).getTime()
+    const lateAfternoon = new Date(2026, 11, 6, 17, 30).getTime()
+
+    expect(initialScrollHour(true, lateNight, 9)).toBe(8)
+    expect(initialScrollHour(true, midMorning, 9)).toBe(8)
+    expect(initialScrollHour(true, lateAfternoon, 9)).toBe(15)
+    expect(initialScrollHour(false, lateNight, 10)).toBe(9)
   })
 })

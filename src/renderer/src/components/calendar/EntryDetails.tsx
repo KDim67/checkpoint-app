@@ -1,5 +1,5 @@
-import React, { useState } from 'react'
-import { Ban, Calendar, Check, CheckSquare, Copy, ExternalLink, Kanban, Link2, MapPin, Paperclip, Timer, Trash2, Users, X } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Ban, Calendar, CalendarCheck, CalendarPlus, Check, CheckSquare, Copy, ExternalLink, Kanban, Link2, MapPin, Paperclip, Repeat, Timer, Trash2, Users, X } from 'lucide-react'
 import Popover from './Popover'
 import EntryChip from './EntryChip'
 import { useCalendarActions } from './actions'
@@ -611,96 +611,128 @@ export function EntryContextMenu({
   onOpenRepeats,
   onDelete
 }: ContextMenuProps): React.JSX.Element {
+  const menuRef = useRef<HTMLDivElement>(null)
   const isItem = entry.ref.kind === 'item'
   const isCard = isItem && entry.detail !== 'Task'
   const isDone = entry.state === 'done'
-  const btnStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    width: '100%',
-    padding: '6px 10px',
-    border: 'none',
-    background: 'transparent',
-    color: 'var(--color-text-base)',
-    fontSize: 'var(--text-xs)',
-    textAlign: 'left',
-    borderRadius: 'var(--radius-sm)',
-    cursor: 'pointer'
+  const hasReschedule = isItem && entry.movable && Boolean(onReschedule)
+  const hasSecondary = Boolean(
+    (isItem && onConvertType)
+    || (!isItem && entry.layer === 'events' && onCreateFromEvent)
+    || (isItem && onDuplicate)
+    || (isItem && onOpenSource)
+    || onOpenRepeats
+  )
+  const hasDelete = isItem && Boolean(onDelete)
+
+  useEffect(() => {
+    const first = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')
+    first?.focus()
+  }, [])
+
+  const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])
+    if (items.length === 0) return
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      items[(idx + 1 + items.length) % items.length]?.focus()
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      items[(idx - 1 + items.length) % items.length]?.focus()
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      items[0]?.focus()
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      items[items.length - 1]?.focus()
+    }
   }
 
   return (
-    <Popover at={at} label={`Actions for ${entry.title}`} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '170px' }}>
+    <Popover at={at} label={`Actions for ${entry.title}`} className="cal-context-popover" onClose={onClose}>
+      <div ref={menuRef} className="cal-context-menu" role="menu" aria-label={`Actions for ${entry.title}`} onKeyDown={onMenuKeyDown}>
         {isItem && onToggleDone && (
-          <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onToggleDone(entry); onClose() }}>
-            <Check size={13} aria-hidden="true" />
-            {isDone ? 'Mark open' : 'Mark done'}
+          <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onToggleDone(entry); onClose() }}>
+            <span className="cal-menu-icon" aria-hidden="true"><Check size={14} /></span>
+            <span className="cal-menu-label">{isDone ? 'Mark open' : 'Mark done'}</span>
           </button>
         )}
-        <button type="button" className="btn-ghost" style={btnStyle} onClick={onOpenDetails}>
-          <Calendar size={13} aria-hidden="true" />
-          Details
+        <button type="button" role="menuitem" className="cal-menu-item" onClick={onOpenDetails}>
+          <span className="cal-menu-icon" aria-hidden="true"><Calendar size={14} /></span>
+          <span className="cal-menu-label">Details</span>
         </button>
-        {isItem && entry.movable && onReschedule && (
+
+        {hasReschedule && (
           <>
-            <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onReschedule(entry, 'today'); onClose() }}>
-              Move to Today
+            <div className="cal-menu-divider" role="separator" />
+            <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onReschedule?.(entry, 'today'); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><CalendarCheck size={14} /></span>
+              <span className="cal-menu-label">Move to Today</span>
             </button>
-            <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onReschedule(entry, 'tomorrow'); onClose() }}>
-              Move to Tomorrow
+            <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onReschedule?.(entry, 'tomorrow'); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><ArrowRight size={14} /></span>
+              <span className="cal-menu-label">Move to Tomorrow</span>
             </button>
-            <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onReschedule(entry, 'next-week'); onClose() }}>
-              Move +1 week
+            <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onReschedule?.(entry, 'next-week'); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><CalendarPlus size={14} /></span>
+              <span className="cal-menu-label">Move +1 week</span>
             </button>
           </>
         )}
+
+        {hasSecondary && <div className="cal-menu-divider" role="separator" />}
         {isItem && onConvertType && (
           <button
             type="button"
-            className="btn-ghost"
-            style={btnStyle}
+            role="menuitem"
+            className="cal-menu-item"
             onClick={() => { void onConvertType(entry, isCard ? 'task' : 'card'); onClose() }}
           >
-            {isCard ? <CheckSquare size={13} aria-hidden="true" /> : <Kanban size={13} aria-hidden="true" />}
-            {isCard ? 'Make a task' : 'Make a card'}
+            <span className="cal-menu-icon" aria-hidden="true">{isCard ? <CheckSquare size={14} /> : <Kanban size={14} />}</span>
+            <span className="cal-menu-label">{isCard ? 'Make a task' : 'Make a card'}</span>
           </button>
         )}
         {!isItem && entry.layer === 'events' && onCreateFromEvent && (
           <>
-            <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onCreateFromEvent(entry, 'task'); onClose() }}>
-              <CheckSquare size={13} aria-hidden="true" />
-              Make a task
+            <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onCreateFromEvent(entry, 'task'); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><CheckSquare size={14} /></span>
+              <span className="cal-menu-label">Make a task</span>
             </button>
-            <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onCreateFromEvent(entry, 'card'); onClose() }}>
-              <Kanban size={13} aria-hidden="true" />
-              Make a card
+            <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onCreateFromEvent(entry, 'card'); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><Kanban size={14} /></span>
+              <span className="cal-menu-label">Make a card</span>
             </button>
           </>
         )}
         {isItem && onDuplicate && (
-          <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { void onDuplicate(entry); onClose() }}>
-            <Copy size={13} aria-hidden="true" />
-            Duplicate
+          <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { void onDuplicate(entry); onClose() }}>
+            <span className="cal-menu-icon" aria-hidden="true"><Copy size={14} /></span>
+            <span className="cal-menu-label">Duplicate</span>
           </button>
         )}
         {isItem && onOpenSource && (
-          <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { onOpenSource(entry); onClose() }}>
-            <ExternalLink size={13} aria-hidden="true" />
-            Open in board / backlog
+          <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { onOpenSource(entry); onClose() }}>
+            <span className="cal-menu-icon" aria-hidden="true"><ExternalLink size={14} /></span>
+            <span className="cal-menu-label">Open in board / backlog</span>
           </button>
         )}
         {onOpenRepeats && (
-          <button type="button" className="btn-ghost" style={btnStyle} onClick={() => { onOpenRepeats(); onClose() }}>
-            <ExternalLink size={13} aria-hidden="true" />
-            Edit repeating rule
+          <button type="button" role="menuitem" className="cal-menu-item" onClick={() => { onOpenRepeats(); onClose() }}>
+            <span className="cal-menu-icon" aria-hidden="true"><Repeat size={14} /></span>
+            <span className="cal-menu-label">Edit repeating rule</span>
           </button>
         )}
-        {isItem && onDelete && (
-          <button type="button" className="btn-ghost" style={{ ...btnStyle, color: 'var(--color-error)' }} onClick={() => { void onDelete(entry); onClose() }}>
-            <Trash2 size={13} aria-hidden="true" />
-            Delete
-          </button>
+
+        {hasDelete && (
+          <>
+            <div className="cal-menu-divider" role="separator" />
+            <button type="button" role="menuitem" className="cal-menu-item cal-menu-item--danger" onClick={() => { void onDelete?.(entry); onClose() }}>
+              <span className="cal-menu-icon" aria-hidden="true"><Trash2 size={14} /></span>
+              <span className="cal-menu-label">Delete</span>
+              <kbd className="cal-menu-kbd">Del</kbd>
+            </button>
+          </>
         )}
       </div>
     </Popover>
