@@ -228,6 +228,11 @@ export default function EntryChip({ entry, block = false, compact = false, span 
             )}
             {time && <span className="cal-chip-time" style={isFullCover ? { color: 'inherit', opacity: 0.85 } : undefined}>{time}</span>}
             {entry.state === 'late' && <span className="cal-chip-badge" style={isFullCover ? { color: 'inherit', opacity: 0.9 } : undefined}>late</span>}
+            {isSelected && (
+              <span className="cal-chip-selected-badge" aria-hidden="true" title="Selected">
+                <Check size={10} strokeWidth={3} />
+              </span>
+            )}
           </span>
           {(entry.location || (entry.guests && entry.guests.length > 0)) && (
             <span className="cal-chip-submeta" aria-hidden="true">
@@ -254,6 +259,11 @@ export default function EntryChip({ entry, block = false, compact = false, span 
           {renderTags(2)}
           {block && time && <span className="cal-chip-time" style={isFullCover ? { color: 'inherit', opacity: 0.85 } : undefined}>{time}</span>}
           {entry.state === 'late' && <span className="cal-chip-badge" style={isFullCover ? { color: 'inherit', opacity: 0.9 } : undefined}>late</span>}
+          {isSelected && (
+            <span className="cal-chip-selected-badge" aria-hidden="true" title="Selected">
+              <Check size={10} strokeWidth={3} />
+            </span>
+          )}
         </>
       )}
     </button>

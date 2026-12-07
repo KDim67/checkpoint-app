@@ -56,6 +56,7 @@ vi.mock('../src/renderer/src/lib/settings', () => ({
 }))
 
 import CalendarView from '../src/renderer/src/components/CalendarView'
+import CalendarPrefsMenu from '../src/renderer/src/components/calendar/CalendarPrefsMenu'
 import WeekView, { initialScrollHour } from '../src/renderer/src/components/calendar/WeekView'
 import { EntryContextMenu } from '../src/renderer/src/components/calendar/EntryDetails'
 import { CalendarActionsContext, type CalendarActions } from '../src/renderer/src/components/calendar/actions'
@@ -120,6 +121,7 @@ describe('Calendar feedback and polish', () => {
 
     fireEvent.click(chip1, { ctrlKey: true })
     expect(chip1.getAttribute('data-selected')).toBe('true')
+    expect(chip1.querySelector('.cal-chip-selected-badge')).not.toBeNull()
     expect(screen.getByText('1 selected')).toBeTruthy()
 
     // Once selection mode is active, clicking another item selects it too
@@ -323,5 +325,44 @@ describe('Calendar feedback and polish', () => {
     expect(screen.getByRole('dialog', { name: 'Calendar keyboard shortcuts' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close shortcuts' }))
     expect(screen.queryByRole('dialog', { name: 'Calendar keyboard shortcuts' })).toBeNull()
+  })
+
+  it('renders CalendarPrefsMenu with custom switches, segmented controls, and close button', () => {
+    const onClose = vi.fn()
+    const onDensity = vi.fn()
+    const onWeekStart = vi.fn()
+    render(
+      <CalendarPrefsMenu
+        at={{ x: 120, y: 80 }}
+        density="comfortable"
+        showCompleted
+        hideWeekends={false}
+        use24h={false}
+        weekStartPref="mon"
+        workStartHour={9}
+        workEndHour={17}
+        secondaryTz=""
+        allWorkspaces
+        onDensity={onDensity}
+        onShowCompleted={vi.fn()}
+        onHideWeekends={vi.fn()}
+        onUse24h={vi.fn()}
+        onWeekStart={onWeekStart}
+        onWorkHours={vi.fn()}
+        onSecondaryTz={vi.fn()}
+        onAllWorkspaces={vi.fn()}
+        onClose={onClose}
+      />
+    )
+
+    expect(screen.getByRole('radio', { name: 'Comfort' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('radio', { name: 'Compact' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('radio', { name: 'Mon' }).getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Compact' }))
+    expect(onDensity).toHaveBeenCalledWith('compact')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close view options' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
