@@ -365,4 +365,15 @@ describe('Calendar feedback and polish', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close view options' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('opens QuickAdd from the Month cell header + button', async () => {
+    await act(async () => {
+      render(<ToastProvider><CalendarView /></ToastProvider>)
+    })
+
+    const addBtns = screen.getAllByRole('button', { name: /^Add item on / })
+    expect(addBtns.length).toBeGreaterThan(20)
+    fireEvent.click(addBtns[0])
+    expect(screen.getByRole('dialog', { name: 'Add to the calendar' })).toBeTruthy()
+  })
 })

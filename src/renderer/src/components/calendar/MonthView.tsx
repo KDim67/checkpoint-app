@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 import { SlotView } from './EntryChip'
 import { PendingTasksPopover } from './EntryDetails'
 import { isEntryDrag, useCalendarActions } from './actions'
@@ -118,7 +118,19 @@ export default function MonthView({ days, month, today, weekStart, contents, den
                       <Trash2 size={11} aria-hidden="true" />
                     </button>
                   )}
-                  <span className="cal-cell-add-hint" aria-hidden="true">+</span>
+                  <button
+                    type="button"
+                    className="cal-cell-add-btn"
+                    title={`Add item on ${dateLabel}`}
+                    aria-label={`Add item on ${dateLabel}`}
+                    onClick={e => {
+                      e.stopPropagation()
+                      const r = e.currentTarget.getBoundingClientRect()
+                      actions.add({ day, minutes: null, allDayRow: false }, { x: r.left, y: r.bottom + 4 })
+                    }}
+                  >
+                    <Plus size={12} aria-hidden="true" />
+                  </button>
                 </div>
               </div>
               {isToday && bundlePending && (
