@@ -5835,6 +5835,11 @@ html[data-overlay] body {
   background-color: color-mix(in srgb, var(--color-background) 18%, transparent);
 }
 
+.cal-day-column[data-today="true"],
+.cal-allday-cell[data-today="true"] {
+  background-color: color-mix(in srgb, var(--color-primary) 5%, transparent);
+}
+
 .cal-work-hours {
   position: absolute;
   left: 0;
@@ -7997,6 +8002,159 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   display: flex;
   align-items: center;
   gap: 4px;
+}
+.cal-week-day-btn {
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  padding: 2px 6px;
+  cursor: pointer;
+  color: inherit;
+  transition: background var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease;
+}
+.cal-week-day-btn:hover {
+  background: var(--color-surface-2);
+  border-color: var(--color-surface-offset);
+}
+.cal-week-day-btn:hover .cal-weekday,
+.cal-week-day-btn:hover .cal-day-number {
+  color: var(--color-text-base);
+}
+.cal-week-day[data-today="true"] .cal-week-day-btn:hover {
+  background: color-mix(in srgb, var(--color-primary) 24%, var(--color-surface-1));
+  border-color: color-mix(in srgb, var(--color-primary) 60%, transparent);
+}
+.cal-week-day[data-today="true"] .cal-week-day-btn:hover .cal-weekday,
+.cal-week-day[data-today="true"] .cal-week-day-btn:hover .cal-day-number {
+  color: var(--color-primary);
+}
+.cal-search-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cal-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.cal-search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.cal-search-input {
+  padding-left: 24px;
+  padding-right: 22px;
+  width: 140px;
+  height: 28px;
+  font-size: var(--text-xs);
+}
+.cal-search-clear {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.cal-search-clear:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-base);
+}
+.cal-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  height: 28px;
+  font-size: var(--text-2xs);
+}
+.cal-filters-btn[data-active="true"] {
+  background: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-1));
+  border: 1px solid color-mix(in srgb, var(--color-primary) 42%, transparent);
+  color: var(--color-text-base);
+}
+.cal-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-text-inverted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cal-filter-clear-btn {
+  padding: 3px 7px;
+  height: 24px;
+  border: 1px solid var(--color-surface-offset);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease;
+}
+.cal-filter-clear-btn:hover {
+  background: var(--color-surface-2);
+  border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-surface-offset));
+  color: var(--color-text-base);
+}
+.cal-shortcuts-popover {
+  min-width: 264px;
+  padding: 12px 14px;
+}
+.cal-shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cal-shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cal-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.cal-shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--color-text-muted);
+  font-size: var(--text-2xs);
+}
+.cal-shortcut-keys kbd {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-surface-offset);
+  background: var(--color-surface-2);
+  color: var(--color-text-base);
+  font-family: inherit;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
 }
 .cal-loc-badge {
   margin-top: 2px;

@@ -82,7 +82,15 @@ export default function EntryChip({ entry, block = false, compact = false, span 
   const accentColor = entry.colorLabel?.color ?? entry.color ?? (priorityInfo ? priorityInfo.bar : actions.colorOf(entry))
   const availNote = !entry.allDay && entry.availability ? (entry.availability === 'busy' ? 'Focus / Busy' : 'Free') : null
   const oooNote = entry.eventKind === 'ooo' ? 'Out of Office' : entry.eventKind === 'focus' ? 'Focus Time' : null
-  const tooltip = [label, oooNote, entry.declinedReason, availNote, entry.location, entry.movable ? 'Drag to move, or Alt + arrow keys' : entry.locked].filter(Boolean).join('\n')
+  const tooltip = [
+    label,
+    oooNote,
+    entry.declinedReason,
+    availNote,
+    entry.location,
+    entry.movable ? 'Drag to move, or Alt + arrow keys' : entry.locked,
+    entry.ref.kind === 'item' ? 'Ctrl/Cmd + click to multi-select' : null
+  ].filter(Boolean).join('\n')
 
   const renderCheck = (): React.ReactNode => {
     if (!(entry.layer === 'due' && entry.ref.kind === 'item') || !actions.toggleDone) return null

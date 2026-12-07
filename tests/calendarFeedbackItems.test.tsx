@@ -100,7 +100,7 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-describe('Calendar feedback items 1-4', () => {
+describe('Calendar feedback and polish', () => {
   it('renders view switcher in Day -> Week -> Month -> Year -> Custom -> Agenda order', async () => {
     await act(async () => {
       render(<ToastProvider><CalendarView /></ToastProvider>)
@@ -268,5 +268,60 @@ describe('Calendar feedback items 1-4', () => {
     expect(initialScrollHour(true, midMorning, 9)).toBe(8)
     expect(initialScrollHour(true, lateAfternoon, 9)).toBe(15)
     expect(initialScrollHour(false, lateNight, 10)).toBe(9)
+  })
+
+  it('drills into Day view when clicking a Week day header and tints Today column', async () => {
+    await act(async () => {
+      render(<ToastProvider><CalendarView /></ToastProvider>)
+    })
+
+    // Switch to Week view
+    await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Week' }))
+    })
+
+    const todayCol = document.querySelector('.cal-day-column[data-today="true"]')
+    const todayAllDay = document.querySelector('.cal-allday-cell[data-today="true"]')
+    expect(todayCol).not.toBeNull()
+    expect(todayAllDay).not.toBeNull()
+
+    // Click a day header button in Week view -> jumps into Day view
+    const headerBtns = screen.getAllByRole('button', { name: /Open .* in Day view/ })
+    expect(headerBtns.length).toBe(7)
+    await act(async () => {
+      fireEvent.click(headerBtns[2])
+    })
+    expect(screen.getByRole('radio', { name: 'Day' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows active filter count badge, quick clear, Escape clearing, and keyboard shortcuts popover', async () => {
+    await act(async () => {
+      render(<ToastProvider><CalendarView /></ToastProvider>)
+    })
+
+    const searchInput = screen.getByRole('searchbox', { name: 'Filter calendar' }) as HTMLInputElement
+    fireEvent.change(searchInput, { target: { value: 'Design' } })
+
+    const filtersBtn = screen.getByRole('button', { name: 'Advanced search' })
+    expect(filtersBtn.getAttribute('data-active')).toBe('true')
+    expect(within(filtersBtn).getByText('1')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy()
+
+    // Quick clear button resets active filters
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all calendar filters' }))
+    expect(searchInput.value).toBe('')
+    expect(filtersBtn.getAttribute('data-active')).toBeNull()
+
+    // Escape outside input clears active filters as well
+    fireEvent.change(searchInput, { target: { value: 'Release' } })
+    expect(filtersBtn.getAttribute('data-active')).toBe('true')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(searchInput.value).toBe('')
+
+    // Keyboard shortcuts button opens the shortcuts popover
+    fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }))
+    expect(screen.getByRole('dialog', { name: 'Calendar keyboard shortcuts' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close shortcuts' }))
+    expect(screen.queryByRole('dialog', { name: 'Calendar keyboard shortcuts' })).toBeNull()
   })
 })

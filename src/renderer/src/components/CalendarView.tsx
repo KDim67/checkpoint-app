@@ -1,11 +1,12 @@
 /** everything in the app that has a date, on one calendar you can plan on */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, PanelLeft, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { CalendarCheck, CalendarDays, Check, ChevronLeft, ChevronRight, Keyboard, PanelLeft, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import MonthView from './calendar/MonthView'
 import WeekView from './calendar/WeekView'
 import AgendaView from './calendar/AgendaView'
 import YearView from './calendar/YearView'
+import Popover from './calendar/Popover'
 import QuickAdd, { type QuickAddSubmit } from './calendar/QuickAdd'
 import ShowMenu from './calendar/ShowMenu'
 import CalendarSidebar from './calendar/CalendarSidebar'
@@ -105,6 +106,7 @@ type Open =
   | { kind: 'show'; at: { x: number; y: number } }
   | { kind: 'prefs'; at: { x: number; y: number } }
   | { kind: 'advSearch'; at: { x: number; y: number } }
+  | { kind: 'shortcuts'; at: { x: number; y: number } }
 
 const below = (el: HTMLElement): { x: number; y: number } => {
   const r = el.getBoundingClientRect()
@@ -446,13 +448,45 @@ export default function CalendarView(): React.JSX.Element {
     setSelectedIds(prev => (prev.size > 0 ? new Set() : prev))
   }, [])
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0
+    if (advSearch.query.trim()) count++
+    if (advSearch.calendarId) count++
+    if (advSearch.colorLabelId) count++
+    if (advSearch.participant.trim()) count++
+    if (advSearch.location.trim()) count++
+    if (advSearch.fromDate) count++
+    if (advSearch.toDate) count++
+    if (quickFilter !== 'all') count++
+    return count
+  }, [advSearch, quickFilter])
+
+  const clearAllFilters = useCallback(() => {
+    setAdvSearch(EMPTY_SEARCH_FILTER)
+    setQuickFilter('all')
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (managing || trashOpen || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
-      if (e.key === 'Escape' && !open && selectedIds.size > 0) {
+      if (managing || trashOpen || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Escape' && e.target === searchInputRef.current) {
         e.preventDefault()
-        clearSelection()
+        if (advSearch.query) setAdvSearch(prev => ({ ...prev, query: '' }))
+        else searchInputRef.current?.blur()
         return
+      }
+      if (typing(e.target)) return
+      if (e.key === 'Escape' && !open) {
+        if (selectedIds.size > 0) {
+          e.preventDefault()
+          clearSelection()
+          return
+        }
+        if (activeFilterCount > 0) {
+          e.preventDefault()
+          clearAllFilters()
+          return
+        }
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !typing(e.target)) {
         if (!open && selectedEntries.length > 0) {
@@ -486,13 +520,14 @@ export default function CalendarView(): React.JSX.Element {
         searchInputRef.current?.focus()
         searchInputRef.current?.select()
       }
+      else if (e.key === '?') setOpen({ kind: 'shortcuts', at: { x: Math.max(24, window.innerWidth - 320), y: 64 } })
       else if (key === 'c') setOpen({ kind: 'quick', target: { day: today, minutes: null, allDayRow: false }, at: { x: 240, y: 88 } })
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, managing, trashOpen, goToday, page, changeView, today, selectedEntry, answer.entries, selectedIds.size, selectedEntries, clearSelection])
+  }, [open, managing, trashOpen, goToday, page, changeView, today, selectedEntry, answer.entries, selectedIds.size, selectedEntries, clearSelection, activeFilterCount, clearAllFilters, advSearch.query])
 
   const workspaceColor = useMemo(() => new Map(workspaceList.map(w => [w.slug, w.color])), [workspaceList])
   const workspaceName = useMemo(() => new Map(workspaceList.map(w => [w.slug, w.name])), [workspaceList])
@@ -1282,30 +1317,68 @@ export default function CalendarView(): React.JSX.Element {
           </div>
 
           <div className="cal-toolbar-group">
-            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Search size={12} aria-hidden="true" style={{ position: 'absolute', left: '8px', color: 'var(--color-text-muted)', pointerEvents: 'none' }} />
-              <input
-                ref={searchInputRef}
-                type="search"
-                className="cal-input"
-                aria-label="Filter calendar"
-                placeholder="Filter… (/)"
-                value={advSearch.query}
-                onChange={e => setAdvSearch(prev => ({ ...prev, query: e.target.value }))}
-                style={{ paddingLeft: '24px', width: '136px', height: '28px', fontSize: 'var(--text-xs)' }}
-              />
+            <div className="cal-search-group">
+              <div className="cal-search-wrap">
+                <Search size={12} aria-hidden="true" className="cal-search-icon" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  className="cal-input cal-search-input"
+                  aria-label="Filter calendar"
+                  placeholder="Filter… (/)"
+                  value={advSearch.query}
+                  onChange={e => setAdvSearch(prev => ({ ...prev, query: e.target.value }))}
+                />
+                {advSearch.query && (
+                  <button
+                    type="button"
+                    className="cal-search-clear"
+                    aria-label="Clear search"
+                    title="Clear search (Esc)"
+                    onClick={() => setAdvSearch(prev => ({ ...prev, query: '' }))}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
-                className="btn-ghost"
+                className="btn-ghost cal-filters-btn"
                 aria-label="Advanced search"
                 title="Advanced search filters"
-                aria-pressed={Boolean(advSearch.calendarId || advSearch.colorLabelId || advSearch.participant || advSearch.location || advSearch.fromDate || advSearch.toDate)}
-                style={{ padding: '4px 6px', height: '28px', fontSize: 'var(--text-2xs)' }}
+                aria-pressed={activeFilterCount > 0}
+                data-active={activeFilterCount > 0 ? 'true' : undefined}
                 onClick={e => setOpen({ kind: 'advSearch', at: below(e.currentTarget) })}
               >
-                Filters
+                <span>Filters</span>
+                {activeFilterCount > 0 && <span className="cal-filter-badge">{activeFilterCount}</span>}
               </button>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  className="cal-filter-clear-btn"
+                  aria-label="Clear all calendar filters"
+                  title="Clear active filters (Esc)"
+                  onClick={clearAllFilters}
+                >
+                  Clear
+                </button>
+              )}
             </div>
+            <button
+              type="button"
+              className="btn-ghost"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              aria-expanded={open?.kind === 'shortcuts'}
+              onMouseDown={e => e.stopPropagation()}
+              onClick={e => {
+                const at = below(e.currentTarget)
+                setOpen(prev => (prev?.kind === 'shortcuts' ? null : { kind: 'shortcuts', at }))
+              }}
+            >
+              <Keyboard size={14} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className="btn-ghost"
@@ -1406,6 +1479,7 @@ export default function CalendarView(): React.JSX.Element {
                 secondaryTz={secondaryTz}
                 tertiaryTz={tertiaryTz}
                 onDragCreate={handleDragCreate}
+                onSelectDay={view !== 'day' ? day => { setAnchor(day); changeView('day') } : undefined}
               />
             )}
             {view === 'year' && (
@@ -1549,6 +1623,27 @@ export default function CalendarView(): React.JSX.Element {
             onChange={setAdvSearch}
             onClose={() => setOpen(null)}
           />
+        )}
+        {open?.kind === 'shortcuts' && (
+          <Popover at={open.at} label="Calendar keyboard shortcuts" className="cal-shortcuts-popover" onClose={() => setOpen(null)}>
+            <div className="cal-shortcuts-head">
+              <span className="cal-popover-title">Keyboard shortcuts</span>
+              <button type="button" className="cal-loc-close-btn" aria-label="Close shortcuts" onClick={() => setOpen(null)}>
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="cal-shortcuts-list">
+              <div className="cal-shortcut-row"><span>Switch views</span><span className="cal-shortcut-keys"><kbd>D</kbd><kbd>W</kbd><kbd>M</kbd><kbd>Y</kbd><kbd>U</kbd><kbd>A</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Jump to Today</span><span className="cal-shortcut-keys"><kbd>T</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Previous / Next range</span><span className="cal-shortcut-keys"><kbd>K</kbd><kbd>J</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Quick add item</span><span className="cal-shortcut-keys"><kbd>C</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Filter calendar</span><span className="cal-shortcut-keys"><kbd>/</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Multi-select items</span><span className="cal-shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Click</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Nudge selected item</span><span className="cal-shortcut-keys"><kbd>Alt</kbd>+<kbd>Arrows</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Delete selected</span><span className="cal-shortcut-keys"><kbd>Del</kbd></span></div>
+              <div className="cal-shortcut-row"><span>Clear selection / filters</span><span className="cal-shortcut-keys"><kbd>Esc</kbd></span></div>
+            </div>
+          </Popover>
         )}
         {open?.kind === 'prefs' && (
           <CalendarPrefsMenu

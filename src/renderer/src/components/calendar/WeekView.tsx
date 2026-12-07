@@ -37,6 +37,7 @@ interface Props {
   secondaryTz?: string
   tertiaryTz?: string
   onDragCreate?: (day: CalendarDay, startMinutes: number, endMinutes: number, at: { x: number; y: number }) => void
+  onSelectDay?: (day: CalendarDay) => void
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -92,7 +93,8 @@ export default function WeekView({
   onSetWorkingLocation,
   secondaryTz = '',
   tertiaryTz = '',
-  onDragCreate
+  onDragCreate,
+  onSelectDay
 }: Props): React.JSX.Element {
   const actions = useCalendarActions()
   const scroller = useRef<HTMLDivElement>(null)
@@ -202,12 +204,27 @@ export default function WeekView({
               ? <Home size={10} aria-hidden="true" />
               : <MapPin size={10} aria-hidden="true" />
           const locLabel = loc ? (loc.type === 'custom' ? (loc.label || 'Custom') : loc.type === 'office' ? 'Office' : 'Home') : null
+          const isToday = sameDay(day, today)
+          const dayLabel = new Date(day.year, day.month, day.day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
           return (
-            <div key={dk} className="cal-week-day" role="columnheader" data-today={sameDay(day, today) ? 'true' : undefined}>
-              <div className="cal-week-day-top">
-                <span className="cal-weekday">{names[i]}</span>
-                <span className="cal-day-number" aria-current={sameDay(day, today) ? 'date' : undefined}>{day.day}</span>
-              </div>
+            <div key={dk} className="cal-week-day" role="columnheader" data-today={isToday ? 'true' : undefined}>
+              {onSelectDay && visible.length > 1 ? (
+                <button
+                  type="button"
+                  className="cal-week-day-top cal-week-day-btn"
+                  title={`Open ${dayLabel} in Day view`}
+                  aria-label={`Open ${dayLabel} in Day view`}
+                  onClick={() => onSelectDay(day)}
+                >
+                  <span className="cal-weekday">{names[i]}</span>
+                  <span className="cal-day-number" aria-current={isToday ? 'date' : undefined}>{day.day}</span>
+                </button>
+              ) : (
+                <div className="cal-week-day-top">
+                  <span className="cal-weekday">{names[i]}</span>
+                  <span className="cal-day-number" aria-current={isToday ? 'date' : undefined}>{day.day}</span>
+                </div>
+              )}
               {onSetWorkingLocation && (
                 <button
                   type="button"
@@ -248,6 +265,7 @@ export default function WeekView({
               key={key}
               role="gridcell"
               className="cal-allday-cell"
+              data-today={sameDay(day, today) && visible.length > 1 ? 'true' : undefined}
               aria-label={`All day, ${new Date(day.year, day.month, day.day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}`}
               onClick={e => actions.add({ day, minutes: null, allDayRow: true }, { x: e.clientX, y: e.clientY })}
               {...dropZone(key, () => ({ day, minutes: null, allDayRow: true }))}
@@ -316,6 +334,7 @@ export default function WeekView({
                 key={key}
                 role="gridcell"
                 className="cal-day-column"
+                data-today={isToday && visible.length > 1 ? 'true' : undefined}
                 data-weekend={isWeekendDay(day) ? 'true' : undefined}
                 aria-label={new Date(day.year, day.month, day.day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
                 onMouseDown={e => {
