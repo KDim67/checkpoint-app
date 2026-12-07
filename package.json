@@ -40,7 +40,7 @@
     "chokidar": "5.0.0",
     "electron-updater": "^6.8.11",
     "ical.js": "2.2.1",
-    "openai": "^6.49.0",
+    "openai": "^7.69.0",
     "pdf-parse": "^2.4.5",
     "systeminformation": "^5.33.31",
     "uuid": "11.1.1",
