@@ -286,13 +286,24 @@ export default function CalendarView(): React.JSX.Element {
     })()
   }, [])
 
+  const personalWorkspaces = useMemo(() => workspaceList.filter(w => !w.shared), [workspaceList])
+  const sharedWorkspaceSlugs = useMemo(() => new Set(workspaceList.filter(w => w.shared).map(w => w.slug)), [workspaceList])
+  const defaultCalendarWorkspace = useMemo(
+    () => (sharedWorkspaceSlugs.has(activeWorkspace) ? (personalWorkspaces[0]?.slug ?? activeWorkspace) : activeWorkspace),
+    [activeWorkspace, personalWorkspaces, sharedWorkspaceSlugs]
+  )
+
   const load = useCallback(async () => {
     if (!ready) return
     const id = ++request.current
+    // Calendar is personal-only: exclude shared workspaces so collaborator boards never bleed into your schedule
+    const queryWorkspaces = allWorkspaces
+      ? (sharedWorkspaceSlugs.size > 0 ? personalWorkspaces.map(w => w.slug) : null)
+      : (sharedWorkspaceSlugs.has(activeWorkspace) ? [] : [activeWorkspace])
     const [result, activeTasks, activeCards] = await Promise.all([
-      calendarApi.entries({ ...range, workspaces: allWorkspaces ? null : [activeWorkspace], layers: [...layers] }),
-      itemsApi.readItems(activeWorkspace, 'task').catch(() => []),
-      itemsApi.readItems(activeWorkspace, 'card').catch(() => [])
+      calendarApi.entries({ ...range, workspaces: queryWorkspaces, layers: [...layers] }),
+      sharedWorkspaceSlugs.has(activeWorkspace) ? Promise.resolve([]) : itemsApi.readItems(activeWorkspace, 'task').catch(() => []),
+      sharedWorkspaceSlugs.has(activeWorkspace) ? Promise.resolve([]) : itemsApi.readItems(activeWorkspace, 'card').catch(() => [])
     ])
     // a slower answer for a page already left behind is dropped
     if (id !== request.current) return
@@ -302,9 +313,9 @@ export default function CalendarView(): React.JSX.Element {
       if (allWorkspaces) {
         const entryWorkspaces = result.value.entries
           .map(e => e.workspace)
-          .filter((w): w is string => Boolean(w) && w !== activeWorkspace)
-        const otherWorkspaces = [...new Set([...workspaceList.map(w => w.slug), ...entryWorkspaces])]
-          .filter(w => w !== activeWorkspace)
+          .filter((w): w is string => typeof w === 'string' && w.length > 0 && w !== activeWorkspace && !sharedWorkspaceSlugs.has(w))
+        const otherWorkspaces = [...new Set([...personalWorkspaces.map(w => w.slug), ...entryWorkspaces])]
+          .filter(w => w !== activeWorkspace && !sharedWorkspaceSlugs.has(w))
         if (otherWorkspaces.length > 0) {
           const batch = await Promise.all(
             otherWorkspaces.flatMap(w => [
@@ -351,7 +362,7 @@ export default function CalendarView(): React.JSX.Element {
         return next
       })
       setAnswer({ ...result.value, entries: applyAutoDeclineConflicts(enriched) })
-      if (!seedAttemptedRef.current && typeof window !== 'undefined' && Boolean((window as unknown as { electronAPI?: unknown }).electronAPI)) {
+      if (!seedAttemptedRef.current && !sharedWorkspaceSlugs.has(activeWorkspace) && typeof window !== 'undefined' && Boolean((window as unknown as { electronAPI?: unknown }).electronAPI)) {
         seedAttemptedRef.current = true
         const hasDue = [...activeTasks, ...activeCards].some(i => i.due_at !== null && i.status !== 'archived')
         void seedDemoWeekIfNeeded(activeWorkspace, hasDue).then(did => {
@@ -361,7 +372,7 @@ export default function CalendarView(): React.JSX.Element {
     } else {
       setAnswer({ entries: [], problems: [{ layer: 'due', message: result.reason }] })
     }
-  }, [ready, range, allWorkspaces, activeWorkspace, layers, workspaceList])
+  }, [ready, range, allWorkspaces, activeWorkspace, layers, personalWorkspaces, sharedWorkspaceSlugs])
 
   const loadSubscriptions = useCallback(async () => {
     const result = await calendarApi.subscriptions()
@@ -1549,9 +1560,9 @@ export default function CalendarView(): React.JSX.Element {
             initialTime={open.initialTime}
             initialDuration={open.initialDuration}
             expandMore={open.expandMore}
-            workspaces={workspaceList}
+            workspaces={personalWorkspaces.length > 0 ? personalWorkspaces : workspaceList}
             pickWorkspace={allWorkspaces}
-            defaultWorkspace={activeWorkspace}
+            defaultWorkspace={defaultCalendarWorkspace}
             calendars={calendars}
             colorLabels={colorLabels}
             speedyConfig={speedyConfig}

@@ -5,6 +5,7 @@ import { ToastContext } from '../components/ui/toastContext'
 import { defaultViewEnabledMap, readViewFeatures, VIEW_FEATURES, type ViewEnabledMap } from './features'
 import type { PeerViewMessage, PeerCursorMessage } from '../../../shared/collabProtocol'
 import { peerPresenceColor } from '../../../shared/collabProtocol'
+import { isSharedCollabView } from '../../../shared/collabPrivacy'
 
 export interface PeerPresenceState {
   peerId: string
@@ -43,6 +44,7 @@ export function useCollabFollow() {
   }, [])
 
   const navigateIfEnabled = useCallback((view: string, peerName?: string | null): boolean => {
+    if (!isSharedCollabView(view)) return false
     const key = view as ActiveView
     if (enabledViewsRef.current[key] === false) {
       const label = VIEW_FEATURES.find(f => f.view === key)?.label || view
@@ -70,7 +72,7 @@ export function useCollabFollow() {
   const myActivityRef = useRef<{ activity?: string; targetId?: string }>({})
 
   const broadcastMyView = useCallback(() => {
-    if (!collab.active) return
+    if (!collab.active || !isSharedCollabView(activeView)) return
     window.dispatchEvent(
       new CustomEvent('collab-my-view', {
         detail: {
@@ -170,7 +172,7 @@ export function useCollabFollow() {
   useEffect(() => {
     const handlePeerView = (e: Event) => {
       const detail = (e as CustomEvent<PeerViewMessage>).detail
-      if (!detail || !detail.peerId || !detail.view) return
+      if (!detail || !detail.peerId || !detail.view || !isSharedCollabView(detail.view)) return
 
       setPeersMap(prev => {
         const next = new Map(prev)

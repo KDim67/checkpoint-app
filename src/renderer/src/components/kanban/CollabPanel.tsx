@@ -192,7 +192,10 @@ export default function CollabPanel({ session }: { session: CollabSession }) {
 
               <div className="col">
                 <span className="text-label-xs-medium">Invite Someone</span>
-                <p className="text-caption-flush">Give another person this board to read or edit, live, while you both have it open.</p>
+                <p className="text-caption-flush">Give another person this workspace&apos;s Board, Backlog &amp; Wall to read or edit live.</p>
+                <p className="collab-panel-privacy-note">
+                  Calendar, Clipboard, Notes, Logs, Focus, Renewals, Analytics, Cheatsheets &amp; Settings are never shared.
+                </p>
                 
                 <div className="flex-gap-mt2">
                   <button

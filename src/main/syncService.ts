@@ -265,7 +265,8 @@ export class SyncService {
     const app_settings = filterSyncableSettings(rawSettings)
     
     const focus_sessions = db.prepare('SELECT * FROM focus_sessions').all() as SyncPayload['focus_sessions']
-    const clipboard_items = db.prepare('SELECT * FROM clipboard_items').all() as SyncPayload['clipboard_items']
+    // Clipboard Vault stays strictly local-only (may contain passwords, 2FA codes, and tokens)
+    const clipboard_items: SyncPayload['clipboard_items'] = []
     const tombstones = db.prepare('SELECT * FROM sync_tombstones').all() as SyncPayload['tombstones']
     const renewals = db.prepare('SELECT * FROM renewals').all() as NonNullable<SyncPayload['renewals']>
     const context_renames = db.prepare('SELECT * FROM context_renames').all() as NonNullable<SyncPayload['context_renames']>
@@ -446,16 +447,8 @@ export class SyncService {
         stmtInsertFocus.run(f)
       }
 
-      // clipboard items: merge history, a copy deleted on either side stays deleted
-      const clip = payload.clipboard_items || []
-      const stmtInsertClip = db.prepare(`
-        INSERT OR IGNORE INTO clipboard_items (id, content, is_pinned, label, created_at)
-        VALUES (@id, @content, @is_pinned, @label, @created_at)
-      `)
-      for (const c of clip) {
-        if (localTombstones.has(c.id)) continue
-        stmtInsertClip.run(c)
-      }
+      // Clipboard Vault stays strictly local-only; ignore incoming clipboard_items from older peers
+      void payload.clipboard_items
 
       // a machine that hadn't heard of a rename sent its rows, settings and list under the old name
       followContextRenames(db, liveBefore, listBefore)

@@ -249,4 +249,35 @@ describe('Cross-View Auto-Follow', () => {
 
     expect(result.current.followingPeerId).toBeNull()
   })
+
+  it('never broadcasts or follows into private views such as calendar or clipboard', () => {
+    const broadcasts: string[] = []
+    const onMyView = (e: Event) => {
+      const detail = (e as CustomEvent<{ view?: string }>).detail
+      if (detail?.view) broadcasts.push(detail.view)
+    }
+    window.addEventListener('collab-my-view', onMyView)
+
+    currentMockView = 'calendar'
+    const { result } = renderHook(() => useCollabFollow())
+    expect(broadcasts).toEqual([])
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('collab-peer-view', {
+          detail: {
+            type: 'peer-view',
+            context: 'ws',
+            peerId: 'peer-bob',
+            view: 'clipboard',
+            name: 'Bob'
+          } as PeerViewMessage
+        })
+      )
+    })
+
+    expect(result.current.peers.has('peer-bob')).toBe(false)
+    expect(mockSetView).not.toHaveBeenCalledWith('clipboard')
+    window.removeEventListener('collab-my-view', onMyView)
+  })
 })

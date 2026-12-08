@@ -46,7 +46,9 @@ import * as mcpApi from './data/mcp'
 import { onThemeUpdate } from './data/theme'
 import { useCollabFollow } from './lib/useCollabFollow'
 import CollabFollowBanner from './components/collab/CollabFollowBanner'
+import CollabPrivateNotice from './components/collab/CollabPrivateNotice'
 import CollabPresenceRoster from './components/collab/CollabPresenceRoster'
+import { isSharedCollabView } from '../../shared/collabPrivacy'
 import Presence from './components/ui/Presence'
 import { withViewTransition } from './lib/viewTransition'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -698,17 +700,28 @@ function CollabFollowController() {
   const { followingPeer, stopFollowing } = useCollabFollow()
   const collab = useCollab()
   const activeView = useAppStore(s => s.activeView)
+  const setView = useAppStore(s => s.setView)
+  const setWorkspace = useAppStore(s => s.setWorkspace)
   const showFloatingRoster =
     collab.active &&
     collab.roster.length > 0 &&
+    isSharedCollabView(activeView) &&
     activeView !== 'kanban' &&
-    activeView !== 'wall' &&
-    activeView !== 'settings' &&
-    activeView !== 'workspaces'
+    activeView !== 'wall'
 
   return (
     <>
       <CollabFollowBanner followingPeer={followingPeer} onStop={stopFollowing} />
+      <CollabPrivateNotice
+        active={collab.active}
+        activeView={activeView}
+        sharedWorkspace={collab.workspace}
+        roster={collab.roster}
+        onReturnToShared={() => {
+          if (collab.workspace) setWorkspace(collab.workspace)
+          setView('kanban')
+        }}
+      />
       {showFloatingRoster && (
         <div
           data-testid="collab-floating-presence"
