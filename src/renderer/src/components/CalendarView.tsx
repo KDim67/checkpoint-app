@@ -1505,7 +1505,7 @@ export default function CalendarView(): React.JSX.Element {
                 }}
               />
             )}
-            {view === 'agenda' && <AgendaView days={days} today={today} contents={contents} />}
+            {view === 'agenda' && <AgendaView days={days} today={today} contents={contents} use24h={use24h} />}
           </div>
         </div>
 

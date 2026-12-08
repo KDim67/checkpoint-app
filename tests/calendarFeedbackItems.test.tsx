@@ -57,6 +57,7 @@ vi.mock('../src/renderer/src/lib/settings', () => ({
 
 import CalendarView from '../src/renderer/src/components/CalendarView'
 import CalendarPrefsMenu from '../src/renderer/src/components/calendar/CalendarPrefsMenu'
+import AgendaView from '../src/renderer/src/components/calendar/AgendaView'
 import WeekView, { initialScrollHour } from '../src/renderer/src/components/calendar/WeekView'
 import { EntryContextMenu } from '../src/renderer/src/components/calendar/EntryDetails'
 import { CalendarActionsContext, type CalendarActions } from '../src/renderer/src/components/calendar/actions'
@@ -375,5 +376,59 @@ describe('Calendar feedback and polish', () => {
     expect(addBtns.length).toBeGreaterThan(20)
     fireEvent.click(addBtns[0])
     expect(screen.getByRole('dialog', { name: 'Add to the calendar' })).toBeTruthy()
+  })
+
+  it('supports Agenda scope filtering, Hide repeats toggle, and inline triage actions', () => {
+    const deleteEntries = vi.fn()
+    const reschedule = vi.fn()
+    const actions: CalendarActions = {
+      open: vi.fn(),
+      showDay: vi.fn(),
+      add: vi.fn(),
+      drop: vi.fn(),
+      nudge: vi.fn(),
+      reschedule,
+      deleteEntries,
+      colorOf: () => '#38bdf8',
+      workspaceLabel: () => null
+    }
+    const ghostRepeat: CalendarEntry = {
+      id: 'repeat:r1',
+      layer: 'repeats',
+      title: 'Weekly Team Standup',
+      start: allDay(today),
+      end: null,
+      allDay: true,
+      days: 1,
+      workspace: 'work',
+      color: null,
+      movable: false,
+      state: 'ghost',
+      detail: 'Repeating',
+      ref: { kind: 'recurrence', id: 'r1' }
+    }
+    const lateItem: CalendarEntry = { ...makeItem('t-late', 'Ship v1.2.2'), state: 'late' }
+    const days = visibleDays('agenda', today, 0)
+    const contents = byDay([lateItem, ghostRepeat], days, today)
+
+    render(
+      <CalendarActionsContext.Provider value={actions}>
+        <AgendaView days={days} today={today} contents={contents} />
+      </CalendarActionsContext.Provider>
+    )
+
+    expect(screen.getByText('Ship v1.2.2')).toBeTruthy()
+    expect(screen.getByText('Weekly Team Standup')).toBeTruthy()
+
+    // Hide repeats collapses repeating ghosts so real items stand out
+    fireEvent.click(screen.getByRole('button', { name: /Hide repeats/i }))
+    expect(screen.queryByText('Weekly Team Standup')).toBeNull()
+    expect(screen.getByText('Ship v1.2.2')).toBeTruthy()
+
+    // Inline quick actions trigger reschedule & delete
+    fireEvent.click(screen.getByRole('button', { name: 'Tomorrow' }))
+    expect(reschedule).toHaveBeenCalledWith(lateItem, 'tomorrow')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Ship v1.2.2' }))
+    expect(deleteEntries).toHaveBeenCalledWith([lateItem])
   })
 })
