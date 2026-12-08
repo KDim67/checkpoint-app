@@ -20,8 +20,15 @@ export default function YearView({ year, today, weekStart, contents, onSelectDay
 
   return (
     <div className="cal-year-grid" role="region" aria-label={`Year ${year}`}>
-      {months.map(m => (
-        <section key={m.month} className="cal-year-month" aria-label={m.name}>
+      {months.map(m => {
+        const isCurrentMonth = year === today.year && m.month === today.month
+        return (
+        <section
+          key={m.month}
+          className="cal-year-month"
+          data-current-month={isCurrentMonth ? 'true' : undefined}
+          aria-label={m.name}
+        >
           <div className="cal-year-month-title">{m.name}</div>
           <div className="cal-year-weekdays">
             {weekdays.map((w, i) => (
@@ -34,7 +41,7 @@ export default function YearView({ year, today, weekStart, contents, onSelectDay
               const key = dayKey(d)
               const cell = contents.get(key)
               const count = (cell?.entries.length ?? 0) + (cell?.counts.log?.length ?? 0) + (cell?.counts.commits?.length ?? 0)
-              const isToday = sameDay(d, today)
+              const isToday = !outside && sameDay(d, today)
               const dotColors = (cell?.entries ?? []).slice(0, 3).map(e => actions.colorOf(e))
               return (
                 <button
@@ -64,7 +71,8 @@ export default function YearView({ year, today, weekStart, contents, onSelectDay
             })}
           </div>
         </section>
-      ))}
+        )
+      })}
     </div>
   )
 }
