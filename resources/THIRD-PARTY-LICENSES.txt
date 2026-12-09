@@ -31,29 +31,29 @@ SUMMARY
 @hono/node-server@2.1.6, MIT
 @iconify/types@2.0.0, MIT
 @iconify/utils@3.1.3, MIT
-@lexical/a11y@0.53.0, MIT
-@lexical/clipboard@0.53.0, MIT
-@lexical/code-core@0.53.0, MIT
-@lexical/devtools-core@0.53.0, MIT
-@lexical/dragon@0.53.0, MIT
-@lexical/extension@0.53.0, MIT
-@lexical/hashtag@0.53.0, MIT
-@lexical/history@0.53.0, MIT
-@lexical/html@0.53.0, MIT
-@lexical/internal@0.53.0, MIT
-@lexical/link@0.53.0, MIT
-@lexical/list@0.53.0, MIT
-@lexical/mark@0.53.0, MIT
-@lexical/markdown@0.53.0, MIT
-@lexical/overflow@0.53.0, MIT
-@lexical/plain-text@0.53.0, MIT
-@lexical/react@0.53.0, MIT
-@lexical/rich-text@0.53.0, MIT
-@lexical/selection@0.53.0, MIT
-@lexical/table@0.53.0, MIT
-@lexical/text@0.53.0, MIT
-@lexical/utils@0.53.0, MIT
-@lexical/yjs@0.53.0, MIT
+@lexical/a11y@0.54.0, MIT
+@lexical/clipboard@0.54.0, MIT
+@lexical/code-core@0.54.0, MIT
+@lexical/devtools-core@0.54.0, MIT
+@lexical/dragon@0.54.0, MIT
+@lexical/extension@0.54.0, MIT
+@lexical/hashtag@0.54.0, MIT
+@lexical/history@0.54.0, MIT
+@lexical/html@0.54.0, MIT
+@lexical/internal@0.54.0, MIT
+@lexical/link@0.54.0, MIT
+@lexical/list@0.54.0, MIT
+@lexical/mark@0.54.0, MIT
+@lexical/markdown@0.54.0, MIT
+@lexical/overflow@0.54.0, MIT
+@lexical/plain-text@0.54.0, MIT
+@lexical/react@0.54.0, MIT
+@lexical/rich-text@0.54.0, MIT
+@lexical/selection@0.54.0, MIT
+@lexical/table@0.54.0, MIT
+@lexical/text@0.54.0, MIT
+@lexical/utils@0.54.0, MIT
+@lexical/yjs@0.54.0, MIT
 @mermaid-js/parser@2.0.1, MIT
 @modelcontextprotocol/sdk@1.32.2, MIT
 @napi-rs/canvas@0.1.80, MIT
@@ -249,7 +249,7 @@ katex@0.18.10, MIT
 khroma@2.1.0, see the notice below
 layout-base@1.0.2, MIT
 lazy-val@1.0.5, MIT
-lexical@0.53.0, MIT
+lexical@0.54.0, MIT
 lodash-es@4.18.1, MIT
 lodash.escaperegexp@4.1.2, MIT
 lodash.isequal@4.5.0, MIT
@@ -316,7 +316,7 @@ object-assign@4.1.1, MIT
 object-inspect@1.13.4, MIT
 on-finished@2.4.1, MIT
 once@1.4.0, ISC
-openai@6.49.0, Apache-2.0
+openai@7.71.0, Apache-2.0
 package-manager-detector@1.6.0, MIT
 parse-entities@4.0.2, MIT
 parseurl@1.3.3, MIT
@@ -366,7 +366,7 @@ side-channel-map@1.0.1, MIT
 side-channel-weakmap@1.0.2, MIT
 simple-concat@1.0.1, MIT
 simple-get@4.0.1, MIT
-simple-icons@16.39.0, CC0-1.0
+simple-icons@16.40.0, CC0-1.0
 space-separated-tokens@2.0.2, MIT
 statuses@2.0.2, MIT
 string_decoder@1.3.0, MIT
@@ -374,13 +374,13 @@ stringify-entities@4.0.4, MIT
 style-to-js@1.1.21, MIT
 style-to-object@1.0.14, MIT
 stylis@4.4.0, MIT
-systeminformation@5.33.31, MIT
+systeminformation@5.33.32, MIT
 tabbable@6.5.0, MIT
 tar-fs@2.1.4, MIT
 tar-stream@2.2.0, MIT
 three@0.187.0, MIT
 tiny-typed-emitter@2.1.0, MIT
-tinyexec@1.2.4, MIT
+tinyexec@1.5.1, MIT
 toidentifier@1.0.1, MIT
 trim-lines@3.0.1, MIT
 trough@2.2.0, MIT
@@ -397,7 +397,7 @@ unist-util-visit-parents@6.0.2, MIT
 universalify@2.0.1, MIT
 unpipe@1.0.0, MIT
 util-deprecate@1.0.2, MIT
-uuid@11.1.1, MIT
+uuid@14.0.3, MIT
 vary@1.1.2, MIT
 vfile@6.0.3, MIT
 vfile-message@4.0.3, MIT
@@ -465,7 +465,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: @lexical/a11y@0.53.0, @lexical/clipboard@0.53.0, @lexical/code-core@0.53.0, @lexical/devtools-core@0.53.0, @lexical/dragon@0.53.0, @lexical/extension@0.53.0, @lexical/hashtag@0.53.0, @lexical/history@0.53.0, @lexical/html@0.53.0, @lexical/internal@0.53.0, @lexical/link@0.53.0, @lexical/list@0.53.0, @lexical/mark@0.53.0, @lexical/markdown@0.53.0, @lexical/overflow@0.53.0, @lexical/plain-text@0.53.0, @lexical/react@0.53.0, @lexical/rich-text@0.53.0, @lexical/selection@0.53.0, @lexical/table@0.53.0, @lexical/text@0.53.0, @lexical/utils@0.53.0, @lexical/yjs@0.53.0, lexical@0.53.0, react@19.3.1, react-dom@19.3.1, scheduler@0.28.0
+Applies to: @lexical/a11y@0.54.0, @lexical/clipboard@0.54.0, @lexical/code-core@0.54.0, @lexical/devtools-core@0.54.0, @lexical/dragon@0.54.0, @lexical/extension@0.54.0, @lexical/hashtag@0.54.0, @lexical/history@0.54.0, @lexical/html@0.54.0, @lexical/internal@0.54.0, @lexical/link@0.54.0, @lexical/list@0.54.0, @lexical/mark@0.54.0, @lexical/markdown@0.54.0, @lexical/overflow@0.54.0, @lexical/plain-text@0.54.0, @lexical/react@0.54.0, @lexical/rich-text@0.54.0, @lexical/selection@0.54.0, @lexical/table@0.54.0, @lexical/text@0.54.0, @lexical/utils@0.54.0, @lexical/yjs@0.54.0, lexical@0.54.0, react@19.3.1, react-dom@19.3.1, scheduler@0.28.0
 ------------------------------------------------------------------------------
 
 MIT License
@@ -5738,7 +5738,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: openai@6.49.0
+Applies to: openai@7.71.0
 ------------------------------------------------------------------------------
 
 Apache License
@@ -6772,7 +6772,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: simple-icons@16.39.0
+Applies to: simple-icons@16.40.0
 ------------------------------------------------------------------------------
 
 # CC0 1.0 Universal
@@ -6914,7 +6914,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: systeminformation@5.33.31
+Applies to: systeminformation@5.33.32
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -7017,7 +7017,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: tinyexec@1.2.4
+Applies to: tinyexec@1.5.1
 ------------------------------------------------------------------------------
 
 MIT License
@@ -7306,7 +7306,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-Applies to: uuid@11.1.1
+Applies to: uuid@14.0.3
 ------------------------------------------------------------------------------
 
 The MIT License (MIT)
