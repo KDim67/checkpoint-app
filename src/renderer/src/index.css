@@ -152,6 +152,10 @@
   --cal-popover-min:    17rem;
   --cal-popover-max:    23rem;
   --cal-popover-height: 72vh;
+  --cal-danger-text:    color-mix(in srgb, var(--color-error) 84%, var(--color-text-base));
+  --cal-danger-hover:   color-mix(in srgb, var(--color-error) 90%, #fff);
+  --cal-danger-bg:      color-mix(in srgb, var(--color-error) 16%, transparent);
+  --cal-danger-border:  color-mix(in srgb, var(--color-error) 45%, transparent);
   --cal-agenda-date:    13rem;
   --cal-agenda-width:   40rem;
   --cal-notes-max:      12rem;
@@ -5088,33 +5092,7 @@ html[data-overlay] body {
   max-width: calc(100vw - 24px);
   height: min(560px, calc(100vh - 88px));
   max-height: calc(100vh - 88px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-surface-offset) transparent;
   padding: 12px 14px;
-  border-radius: var(--radius-xl);
-  border-color: color-mix(in srgb, var(--color-text-base) 12%, var(--color-surface-offset));
-  box-shadow: var(--shadow-lg), 0 12px 32px rgba(0, 0, 0, 0.36);
-  animation: cal-menu-in 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.cal-popover.cal-prefs-popover::-webkit-scrollbar {
-  width: 5px;
-}
-
-.cal-popover.cal-prefs-popover::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.cal-popover.cal-prefs-popover::-webkit-scrollbar-thumb {
-  background: var(--color-surface-offset);
-  border-radius: var(--radius-full);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cal-popover.cal-prefs-popover {
-    animation: none;
-  }
 }
 
 .cal-prefs-menu {
@@ -6111,13 +6089,6 @@ html[data-overlay] body {
   flex-shrink: 0;
 }
 
-.cal-week-allday::-webkit-scrollbar { width: 6px; }
-.cal-week-allday::-webkit-scrollbar-track { background: transparent; }
-.cal-week-allday::-webkit-scrollbar-thumb {
-  background: var(--color-surface-offset);
-  border-radius: var(--radius-full);
-}
-
 .cal-allday-cell {
   display: flex;
   flex-direction: column;
@@ -6145,16 +6116,30 @@ html[data-overlay] body {
   scrollbar-color: var(--color-surface-offset) transparent;
 }
 
-.cal-week-scroll::-webkit-scrollbar { width: 6px; }
-.cal-week-scroll::-webkit-scrollbar-track { background: transparent; }
-.cal-week-scroll::-webkit-scrollbar-thumb {
-  background: var(--color-surface-offset);
-  border-radius: var(--radius-full);
+.cal-week-allday::-webkit-scrollbar,
+.cal-week-scroll::-webkit-scrollbar,
+.cal-agenda::-webkit-scrollbar {
+  width: 6px;
 }
 
-.cal-agenda::-webkit-scrollbar { width: 6px; }
-.cal-agenda::-webkit-scrollbar-track { background: transparent; }
-.cal-agenda::-webkit-scrollbar-thumb {
+.cal-popover::-webkit-scrollbar,
+.cal-list-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.cal-week-allday::-webkit-scrollbar-track,
+.cal-week-scroll::-webkit-scrollbar-track,
+.cal-agenda::-webkit-scrollbar-track,
+.cal-popover::-webkit-scrollbar-track,
+.cal-list-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cal-week-allday::-webkit-scrollbar-thumb,
+.cal-week-scroll::-webkit-scrollbar-thumb,
+.cal-agenda::-webkit-scrollbar-thumb,
+.cal-popover::-webkit-scrollbar-thumb,
+.cal-list-scroll::-webkit-scrollbar-thumb {
   background: var(--color-surface-offset);
   border-radius: var(--radius-full);
 }
@@ -6533,9 +6518,9 @@ html[data-overlay] body {
 }
 
 .cal-agenda-day-btn--danger:hover {
-  background: color-mix(in srgb, var(--color-error) 16%, var(--color-surface-1));
-  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
-  color: color-mix(in srgb, var(--color-error) 86%, var(--color-text-base));
+  background: var(--cal-danger-bg);
+  border-color: var(--cal-danger-border);
+  color: var(--cal-danger-text);
 }
 
 .cal-agenda-entries {
@@ -6737,9 +6722,9 @@ html[data-overlay] body {
 }
 
 .cal-agenda-pill--late {
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
-  color: color-mix(in srgb, var(--color-error) 86%, var(--color-text-base));
+  background: var(--cal-danger-bg);
+  border-color: var(--cal-danger-border);
+  color: var(--cal-danger-text);
 }
 
 .cal-agenda-quick-actions {
@@ -6782,9 +6767,9 @@ html[data-overlay] body {
 }
 
 .cal-agenda-quick-btn--danger:hover {
-  background: color-mix(in srgb, var(--color-error) 16%, var(--color-surface-1));
-  border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
-  color: color-mix(in srgb, var(--color-error) 86%, var(--color-text-base));
+  background: var(--cal-danger-bg);
+  border-color: var(--cal-danger-border);
+  color: var(--cal-danger-text);
 }
 
 .cal-agenda-empty-card {
@@ -6868,9 +6853,9 @@ html[data-overlay] body {
 }
 
 .cal-cell-clear-btn:hover {
-  background: color-mix(in srgb, var(--color-error) 16%, var(--color-surface-1));
-  border-color: color-mix(in srgb, var(--color-error) 40%, transparent);
-  color: color-mix(in srgb, var(--color-error) 84%, var(--color-text-base));
+  background: var(--cal-danger-bg);
+  border-color: var(--cal-danger-border);
+  color: var(--cal-danger-text);
 }
 
 .cal-cell-add-btn:hover {
@@ -6959,33 +6944,50 @@ html[data-overlay] body {
 }
 
 .cal-bulk-btn--danger {
-  color: color-mix(in srgb, var(--color-error) 82%, var(--color-text-base));
+  color: var(--cal-danger-text);
 }
 
 .cal-bulk-btn--danger:hover {
-  background: color-mix(in srgb, var(--color-error) 18%, var(--color-surface-1));
-  border-color: color-mix(in srgb, var(--color-error) 46%, transparent);
-  color: color-mix(in srgb, var(--color-error) 90%, #fff);
+  background: var(--cal-danger-bg);
+  border-color: var(--cal-danger-border);
+  color: var(--cal-danger-hover);
 }
 
-.cal-bulk-close {
+/* Shared compact dismiss/clear icon button */
+.cal-bulk-close,
+.cal-loc-close-btn,
+.collab-private-close,
+.cal-search-clear {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: none;
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
+  flex-shrink: 0;
   transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
 }
 
-.cal-bulk-close:hover {
+.cal-bulk-close:hover,
+.cal-loc-close-btn:hover,
+.collab-private-close:hover,
+.cal-search-clear:hover {
   background: var(--color-surface-2);
   color: var(--color-text-base);
+}
+
+.cal-bulk-close {
+  width: 24px;
+  height: 24px;
+}
+
+.cal-loc-close-btn {
+  border-radius: var(--radius-sm);
 }
 
 .cal-month-cell[data-drop="true"],
@@ -7042,29 +7044,7 @@ html[data-overlay] body {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg), 0 12px 32px rgba(0, 0, 0, 0.34);
   box-sizing: border-box;
-  animation: cal-menu-in 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.cal-popover::-webkit-scrollbar,
-.cal-list-scroll::-webkit-scrollbar {
-  width: 5px;
-}
-
-.cal-popover::-webkit-scrollbar-track,
-.cal-list-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.cal-popover::-webkit-scrollbar-thumb,
-.cal-list-scroll::-webkit-scrollbar-thumb {
-  background: var(--color-surface-offset);
-  border-radius: var(--radius-full);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cal-popover {
-    animation: none;
-  }
+  animation: dropdown-in 90ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .cal-popover.cal-popover-noscroll {
@@ -7075,31 +7055,11 @@ html[data-overlay] body {
   padding: var(--space-4);
 }
 
-@keyframes cal-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 .cal-popover.cal-context-popover {
   min-width: 212px;
   padding: 6px;
   border-radius: var(--radius-lg);
-  border-color: color-mix(in srgb, var(--color-text-base) 12%, var(--color-surface-offset));
-  box-shadow: var(--shadow-lg), 0 12px 32px rgba(0, 0, 0, 0.38);
   transform-origin: top left;
-  animation: cal-menu-in 90ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cal-popover.cal-context-popover {
-    animation: none;
-  }
 }
 
 .cal-context-menu {
@@ -7179,28 +7139,26 @@ html[data-overlay] body {
   background: color-mix(in srgb, var(--color-text-base) 10%, transparent);
 }
 
-.cal-menu-item--danger {
-  color: color-mix(in srgb, var(--color-error) 82%, var(--color-text-base));
-}
-
+.cal-menu-item--danger,
 .cal-menu-item--danger .cal-menu-icon {
-  color: color-mix(in srgb, var(--color-error) 82%, var(--color-text-base));
+  color: var(--cal-danger-text);
 }
 
 .cal-menu-item--danger .cal-menu-kbd {
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-  color: color-mix(in srgb, var(--color-error) 84%, var(--color-text-base));
+  background: var(--cal-danger-bg);
+  color: var(--cal-danger-text);
+}
+
+.cal-menu-item--danger:hover,
+.cal-menu-item--danger:focus-visible,
+.cal-menu-item--danger:hover .cal-menu-icon,
+.cal-menu-item--danger:focus-visible .cal-menu-icon {
+  color: var(--cal-danger-hover);
 }
 
 .cal-menu-item--danger:hover,
 .cal-menu-item--danger:focus-visible {
-  background: color-mix(in srgb, var(--color-error) 16%, transparent);
-  color: color-mix(in srgb, var(--color-error) 90%, #fff);
-}
-
-.cal-menu-item--danger:hover .cal-menu-icon,
-.cal-menu-item--danger:focus-visible .cal-menu-icon {
-  color: color-mix(in srgb, var(--color-error) 90%, #fff);
+  background: var(--cal-danger-bg);
 }
 
 .cal-popover-title {
@@ -8359,11 +8317,6 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   color: var(--color-error);
 }
 
-.clipboard-view-card:hover {
-  border-color: var(--color-balance);
-  box-shadow: var(--shadow-sm);
-}
-
 .sidebar-context-trigger {
   background: transparent;
 }
@@ -8988,21 +8941,8 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
 .cal-search-clear {
   position: absolute;
   right: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 18px;
   height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-.cal-search-clear:hover {
-  background: var(--color-surface-2);
-  color: var(--color-text-base);
 }
 .cal-filters-btn {
   display: inline-flex;
@@ -9095,7 +9035,7 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   position: fixed;
   top: 44px;
   left: 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   z-index: var(--z-float);
   display: flex;
   align-items: center;
@@ -9106,13 +9046,7 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   background: var(--color-surface-elevated);
   border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-surface-offset));
   box-shadow: var(--shadow-lg), 0 8px 24px rgba(0, 0, 0, 0.34);
-  animation: cal-menu-in 120ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .collab-private-notice {
-    animation: none;
-  }
+  animation: dropdown-in 120ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .collab-private-icon {
@@ -9166,27 +9100,6 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
 .collab-private-return:hover {
   background: color-mix(in srgb, var(--color-primary) 24%, var(--color-surface-1));
   border-color: var(--color-primary);
-}
-
-.collab-private-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
-}
-
-.collab-private-close:hover {
-  background: var(--color-surface-2);
-  color: var(--color-text-base);
 }
 
 .collab-panel-privacy-note {
@@ -9252,24 +9165,6 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: var(--tracking-wide);
-}
-.cal-loc-close-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition: background var(--duration-fast) ease, color var(--duration-fast) ease;
-}
-.cal-loc-close-btn:hover {
-  background: var(--color-surface-2);
-  color: var(--color-text-base);
 }
 
 .cal-side-inline-form {
@@ -9973,19 +9868,8 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
   cursor: default;
 }
 
-@keyframes analytics-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
 .analytics-spin {
-  animation: analytics-spin 700ms linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .analytics-spin {
-    animation: none;
-  }
+  animation: spin 700ms linear infinite;
 }
 
 .analytics-card {
@@ -11075,7 +10959,8 @@ html[data-theme="light"] .cal-datetime-input::-webkit-calendar-picker-indicator 
 }
 
 .clipboard-view-card:hover {
-  border-color: var(--color-surface-elevated);
+  border-color: var(--color-balance);
+  box-shadow: var(--shadow-sm);
 }
 
 .clipboard-view-card[data-copied="true"] {

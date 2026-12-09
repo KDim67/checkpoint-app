@@ -14,7 +14,7 @@ import {
 } from '../src/main/db'
 import { SyncService } from '../src/main/syncService'
 
-// two machines, each its own database; a copy deleted on one must not come back from the other
+// Clipboard Vault stays strictly local-only so secrets, 2FA codes, and private snippets never leave the machine.
 
 const dirs: Record<'A' | 'B', string> = { A: '', B: '' }
 const service = new SyncService()
@@ -24,7 +24,6 @@ const on = (machine: 'A' | 'B'): void => {
   initDb(dirs[machine])
 }
 
-/** one session the way the protocol runs it: the host's state lands on the client first */
 function sync(host: 'A' | 'B', client: 'A' | 'B'): void {
   on(host)
   const fromHost = service.getDatabasePayload()
@@ -49,9 +48,6 @@ beforeEach(() => {
   recordClipboardCopy('a password that slipped through')
   recordClipboardCopy('meeting notes for thursday')
   createClipboardSnippet('a pinned snippet', 'kept')
-  sync('A', 'B')
-  on('B')
-  expect(contents()).toEqual(['a password that slipped through', 'a pinned snippet', 'meeting notes for thursday'])
 })
 
 afterEach(() => {
@@ -60,45 +56,46 @@ afterEach(() => {
   rmSync(dirs.B, { recursive: true, force: true })
 })
 
-describe('deleting clipboard copies across computers', () => {
-  it('deletes a copy on the other computer, and it stays deleted after more syncs', () => {
+describe('keeping Clipboard Vault strictly local across sync', () => {
+  it('never exports clipboard items or copies them to another computer during sync', () => {
     on('A')
-    deleteClipboardItem(idOf('a password that slipped through'))
+    expect(service.getDatabasePayload().clipboard_items).toEqual([])
     sync('A', 'B')
-    sync('B', 'A')
-    for (const machine of ['A', 'B'] as const) {
-      on(machine)
-      expect(contents()).toEqual(['a pinned snippet', 'meeting notes for thursday'])
-    }
-  })
-
-  it('does not take a deleted copy back from a computer that synced before hearing of the delete', () => {
-    on('A')
-    deleteClipboardItem(idOf('a password that slipped through'))
-    // B is the host this time, offering the copy A just deleted
-    sync('B', 'A')
-    on('A')
-    expect(contents()).not.toContain('a password that slipped through')
-  })
-
-  it('clears history on every computer and leaves pinned snippets', () => {
     on('B')
-    clearClipboardHistory()
-    sync('B', 'A')
-    for (const machine of ['A', 'B'] as const) {
-      on(machine)
-      expect(contents()).toEqual(['a pinned snippet'])
-    }
+    expect(contents()).toEqual([])
   })
 
-  it('syncs a copy brought back with undo after its delete', () => {
+  it('ignores incoming clipboard items sent by an older peer build', () => {
+    on('B')
+    const base = service.getDatabasePayload()
+    service.applyDatabasePayload({
+      ...base,
+      clipboard_items: [
+        {
+          id: 'legacy-clip-1',
+          content: 'leaked-token-123',
+          is_pinned: 1,
+          label: 'legacy',
+          created_at: Date.now()
+        }
+      ]
+    })
+    expect(contents()).toEqual([])
+  })
+
+  it('preserves local delete, clear, and undo behavior independently per machine', () => {
     on('A')
-    deleteClipboardItem(idOf('meeting notes for thursday'))
+    deleteClipboardItem(idOf('a password that slipped through'))
+    expect(contents()).toEqual(['a pinned snippet', 'meeting notes for thursday'])
+
+    clearClipboardHistory()
+    expect(contents()).toEqual(['a pinned snippet'])
+
     restoreClipboardItem('meeting notes for thursday', false, null)
+    expect(contents()).toEqual(['a pinned snippet', 'meeting notes for thursday'])
+
     sync('A', 'B')
-    for (const machine of ['A', 'B'] as const) {
-      on(machine)
-      expect(contents()).toContain('meeting notes for thursday')
-    }
+    on('B')
+    expect(contents()).toEqual([])
   })
 })
