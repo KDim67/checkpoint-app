@@ -6088,12 +6088,34 @@ html[data-overlay] body {
   box-shadow: none;
 }
 
+.cal-week-head {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  flex-shrink: 0;
+}
+
+.cal-week-head::-webkit-scrollbar { width: 6px; }
+.cal-week-head::-webkit-scrollbar-track,
+.cal-week-head::-webkit-scrollbar-thumb { background: transparent; }
+
 .cal-week-allday {
   max-height: var(--cal-allday-max);
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-offset) transparent;
   border-top: 1px solid var(--color-surface-offset);
   border-bottom: 1px solid var(--color-surface-offset);
   flex-shrink: 0;
+}
+
+.cal-week-allday::-webkit-scrollbar { width: 6px; }
+.cal-week-allday::-webkit-scrollbar-track { background: transparent; }
+.cal-week-allday::-webkit-scrollbar-thumb {
+  background: var(--color-surface-offset);
+  border-radius: var(--radius-full);
 }
 
 .cal-allday-cell {
@@ -6104,6 +6126,7 @@ html[data-overlay] body {
   min-height: var(--cal-chip-height);
   padding: var(--space-1);
   border-left: 1px solid var(--color-surface-offset);
+  box-sizing: border-box;
 }
 
 .cal-gutter-label {
@@ -6116,7 +6139,8 @@ html[data-overlay] body {
 .cal-week-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-surface-offset) transparent;
 }
