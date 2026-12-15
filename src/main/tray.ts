@@ -42,14 +42,17 @@ export function setStartupSettings(next: unknown): StartupSettings {
   const settings = reconcile(normalizeStartupSettings(next))
   setSetting(STARTUP_SETTING_KEY, settings)
 
-  try {
-    app.setLoginItemSettings({
-      openAtLogin: settings.openAtLogin,
-      // lets a login launch start hidden, read back at startup
-      args: settings.startMinimised ? [MINIMISED_FLAG] : []
-    })
-  } catch (err) {
-    console.error('[tray] Could not update the login item:', err)
+  // Unpackaged runs point process.execPath at bare electron.exe — never register that for Windows startup.
+  if (app.isPackaged) {
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: settings.openAtLogin,
+        // lets a login launch start hidden, read back at startup
+        args: settings.startMinimised ? [MINIMISED_FLAG] : []
+      })
+    } catch (err) {
+      console.error('[tray] Could not update the login item:', err)
+    }
   }
 
   if (settings.showTrayIcon) createTray()
@@ -225,7 +228,27 @@ function destroyTray(): void {
   if (tray && !tray.isDestroyed()) { tray.destroy(); tray = null }
 }
 
+function cleanupDevLoginItem(): void {
+  if (app.isPackaged || process.platform !== 'win32') return
+  try {
+    const current = app.getLoginItemSettings()
+    const execLower = process.execPath.toLowerCase()
+    const staleItems = (current.launchItems ?? []).filter(
+      item => item.scope !== 'machine' && item.path.toLowerCase() === execLower
+    )
+    for (const item of staleItems) {
+      app.setLoginItemSettings({ openAtLogin: false, name: item.name, path: item.path })
+    }
+    if (staleItems.length === 0 && current.executableWillLaunchAtLogin) {
+      app.setLoginItemSettings({ openAtLogin: false })
+    }
+  } catch (err) {
+    console.error('[tray] Could not clean up dev login item:', err)
+  }
+}
+
 export function initializeTray(): void {
+  cleanupDevLoginItem()
   const settings = getStartupSettings()
   if (settings.showTrayIcon) createTray()
 }
