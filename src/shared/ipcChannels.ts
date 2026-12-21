@@ -300,5 +300,6 @@ export const enum IpcChannels {
   SYNC_APPLY_BOARD_BASELINE     = 'sync:applyBoardBaseline',
   SYNC_APPLY_REMOTE_MUTATION    = 'sync:applyRemoteMutation',
   SYNC_GET_TURN_RELAY           = 'sync:getTurnRelay',
-  SYNC_SET_TURN_RELAY           = 'sync:setTurnRelay'
+  SYNC_SET_TURN_RELAY           = 'sync:setTurnRelay',
+  SYNC_SIGNALING_PUBLISH        = 'sync:signalingPublish'
 }

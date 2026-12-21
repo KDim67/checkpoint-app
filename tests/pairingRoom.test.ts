@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GuestPairingRoom, HostPairing } from '../src/renderer/src/lib/pairingRoom'
 import { parseInternetCode, type InternetCode } from '../src/shared/internetPairing'
+import { signalingPublishUrl } from '../src/shared/signalingHost'
 
 /** ntfy.sh in memory: a post reaches whoever is subscribed to that topic right now, and is kept by no one */
 const broker = vi.hoisted(() => ({
   streams: new Set<{ url: string; closed: boolean; onopen: (() => void) | null; onmessage: ((e: { data: string }) => void) | null }>(),
-  posted: [] as { url: string; title: string; body: string }[]
+  posted: [] as { topic: string; url: string; title: string; body: string }[]
+}))
+
+vi.mock('../src/renderer/src/data/sync', () => ({
+  publishSignal: (topic: string, title: string, body: string) => fakePublish(topic, title, body)
 }))
 
 class FakeEventSource {
@@ -22,13 +27,13 @@ class FakeEventSource {
   }
 }
 
-async function fakeFetch(url: string, init: { headers: Record<string, string>; body: string }): Promise<{ status: number }> {
-  const title = init.headers.Title
-  broker.posted.push({ url, title, body: init.body })
-  const topic = url.split('?')[0]
-  const frame = JSON.stringify({ event: 'message', title, message: init.body })
+async function fakePublish(topic: string, title: string, body: string): Promise<{ status: number; error?: string }> {
+  const url = signalingPublishUrl(topic)
+  broker.posted.push({ topic, url, title, body })
+  const baseTopicUrl = url.split('?')[0]
+  const frame = JSON.stringify({ event: 'message', title, message: body })
   for (const stream of [...broker.streams]) {
-    if (stream.url === `${topic}/sse`) queueMicrotask(() => stream.onmessage?.({ data: frame }))
+    if (stream.url === `${baseTopicUrl}/sse`) queueMicrotask(() => stream.onmessage?.({ data: frame }))
   }
   return { status: 200 }
 }
@@ -37,7 +42,6 @@ beforeEach(() => {
   broker.streams.clear()
   broker.posted.length = 0
   vi.stubGlobal('EventSource', FakeEventSource)
-  vi.stubGlobal('fetch', fakeFetch)
 })
 
 afterEach(() => {
@@ -143,7 +147,7 @@ describe('pairing in a public room', () => {
     await settle()
     const reply = broker.posted.find(p => p.title === 'reply:real')
     expect(reply).toBeDefined()
-    await fakeFetch(broker.posted[0].url, { headers: { Title: 'offer:real' }, body: btoa('x'.repeat(60)) })
+    await fakePublish(broker.posted[0].topic, 'offer:real', btoa('x'.repeat(60)))
     await settle()
     realOffer.resolve('the real details')
     await settle()

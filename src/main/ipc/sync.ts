@@ -1,11 +1,12 @@
 /** LAN sync between machines, and applying what arrives */
 
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import { IpcChannels } from '../../shared/ipcChannels'
 import { SyncService } from '../syncService'
 import { z } from 'zod'
 import { getSetting, setSetting } from '../db'
 import { TURN_SETTING_KEYS, type TurnSettings } from '../../shared/iceConfig'
+import { signalingPublishUrl } from '../../shared/signalingHost'
 
 const syncService = new SyncService()
 
@@ -30,6 +31,12 @@ function resolveSyncFilePath(subDir: 'notes' | 'media', relPath: string): string
 
 const TurnInput = z.object({ url: z.string().max(2000), username: z.string().max(500), credential: z.string().max(2000) })
 
+const SignalPublishInput = z.object({
+  topic: z.string().regex(/^checkpoint-(sync|collab)-v\d+-[0-9a-f]{32}$/),
+  title: z.string().regex(/^(hello|reply|offer|answer|refused):[A-Za-z0-9_-]{1,64}$/),
+  body: z.string().min(1).max(32768)
+})
+
 const textSetting = (key: string): string => {
   const value = getSetting<unknown>(key, '')
   return typeof value === 'string' ? value : ''
@@ -48,6 +55,23 @@ export function registerSyncHandlers(): void {
     setSetting(TURN_SETTING_KEYS.url, url.trim())
     setSetting(TURN_SETTING_KEYS.username, username.trim())
     setSetting(TURN_SETTING_KEYS.credential, credential.trim())
+  })
+
+  ipcMain.handle(IpcChannels.SYNC_SIGNALING_PUBLISH, async (_event, payload: unknown): Promise<{ status: number; error?: string }> => {
+    const { topic, title, body } = SignalPublishInput.parse(payload)
+    try {
+      const res = await fetch(signalingPublishUrl(topic), {
+        method: 'POST',
+        headers: { Title: title, 'User-Agent': `Checkpoint/${app.getVersion()}` },
+        body,
+        signal: AbortSignal.timeout(15_000)
+      })
+      void res.body?.cancel().catch(() => {})
+      return { status: res.status }
+    } catch (err) {
+      console.warn('[sync] Signaling publish failed:', err)
+      return { status: 0, error: 'Could not reach the signalling server. Check your internet connection and try again.' }
+    }
   })
 
   ipcMain.handle(IpcChannels.SYNC_START_HOST, (_event, port?: number) => {

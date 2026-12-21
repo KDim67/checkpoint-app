@@ -30,6 +30,9 @@ export const getTurnRelay = (...args: Parameters<Bridge['getTurnRelay']>): Retur
 export const setTurnRelay = (...args: Parameters<Bridge['setTurnRelay']>): ReturnType<Bridge['setTurnRelay']> =>
   window.electronAPI.sync.setTurnRelay(...args)
 
+export const publishSignal = (...args: Parameters<Bridge['publishSignal']>): ReturnType<Bridge['publishSignal']> =>
+  window.electronAPI.sync.publishSignal(...args)
+
 export const getStatus = (...args: Parameters<Bridge['getStatus']>): ReturnType<Bridge['getStatus']> =>
   window.electronAPI.sync.getStatus(...args)
 

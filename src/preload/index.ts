@@ -903,6 +903,8 @@ const api = {
       ipcRenderer.invoke(IpcChannels.SYNC_GET_TURN_RELAY),
     setTurnRelay: (relay: Required<TurnSettings>): Promise<void> =>
       ipcRenderer.invoke(IpcChannels.SYNC_SET_TURN_RELAY, relay),
+    publishSignal: (topic: string, title: string, body: string): Promise<{ status: number; error?: string }> =>
+      ipcRenderer.invoke(IpcChannels.SYNC_SIGNALING_PUBLISH, { topic, title, body }),
     startHost: (port?: number): Promise<void> =>
       ipcRenderer.invoke(IpcChannels.SYNC_START_HOST, port),
     stopHost: (): Promise<void> =>

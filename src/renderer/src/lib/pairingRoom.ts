@@ -3,7 +3,8 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 import { readSignalingMessage, signalingPublishError } from '../../../shared/signalingPayload'
-import { signalingPublishUrl, signalingStreamUrl } from '../../../shared/signalingHost'
+import { signalingStreamUrl } from '../../../shared/signalingHost'
+import { publishSignal } from '../data/sync'
 import {
   answerGuestPairing,
   MAX_PAIRING_FAILURES,
@@ -51,7 +52,9 @@ class Room {
   }
 
   async post(kind: Kind, guest: string, body: string): Promise<void> {
-    const res = await fetch(signalingPublishUrl(this.topic), { method: 'POST', headers: { Title: `${kind}:${guest}` }, body })
+    // Publish via main process so ntfy.sh doesn't block Chromium's cross-origin headers with HTTP 403.
+    const res = await publishSignal(this.topic, `${kind}:${guest}`, body)
+    if (res.error) throw new Error(res.error)
     const failure = signalingPublishError(res.status)
     if (failure) throw new Error(failure)
   }
