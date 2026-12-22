@@ -1,9 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { createItem, getDb, getItemById, getSetting, getSubtasks, queryTasks, searchItems, updateItem } from '../../db'
+import { createItem, getDb, getItemById, getItemSubtasks, getSetting, queryTasks, searchItems, updateItem } from '../../db'
 import { recordMcpActivity } from '../../mcpActivity'
 import { shorten } from '../../../shared/mcpActivity'
 import { BUILT_IN_VIEWS, describeView, normalizeSavedViews, toQueryParams } from '../../../shared/savedViews'
-import { normalizeSubtasks } from '../../../shared/subtasks'
 import type { CreateItemPayload, Item } from '../../../shared/types'
 import {
   context,
@@ -56,7 +55,7 @@ export function registerItemTools(mcp: McpServer): void {
       const attachSubtasks = (item: Item) => {
         const base = summarizeItem(item)
         if (!includeSubtasks) return base
-        const subs = normalizeSubtasks(getSubtasks(item.id)).map(s => ({ id: s.id, title: s.title, done: s.done }))
+        const subs = getItemSubtasks(item).map(s => ({ id: s.id, title: s.title, done: s.done }))
         return { ...base, subtasks: subs }
       }
 

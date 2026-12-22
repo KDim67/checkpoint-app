@@ -13,8 +13,8 @@ export type McpUndoAction =
   | { kind: 'delete_relation'; id: string }
   | { kind: 'delete_recurrence'; id: string }
   | { kind: 'delete_renewal'; id: string }
-  | { kind: 'delete_subtask'; id: string }
-  | { kind: 'set_subtask_done'; id: string; done: boolean }
+  | { kind: 'delete_subtask'; id: string; itemId?: string }
+  | { kind: 'set_subtask_done'; id: string; done: boolean; itemId?: string }
   /** by storage key, which survives wall renames */
   | { kind: 'remove_wall_item'; key: string; itemId: string }
   /** items put back as they were and the ones the call added taken away, onto the wall as it is by then */
@@ -96,10 +96,12 @@ export function normalizeUndoAction(raw: unknown): McpUndoAction | null {
           }
         : null
     case 'delete_subtask':
-      return str(o.id) ? { kind: 'delete_subtask', id: str(o.id) } : null
+      return str(o.id)
+        ? { kind: 'delete_subtask', id: str(o.id), ...(str(o.itemId) ? { itemId: str(o.itemId) } : {}) }
+        : null
     case 'set_subtask_done':
       return str(o.id) && typeof o.done === 'boolean'
-        ? { kind: 'set_subtask_done', id: str(o.id), done: o.done }
+        ? { kind: 'set_subtask_done', id: str(o.id), done: o.done, ...(str(o.itemId) ? { itemId: str(o.itemId) } : {}) }
         : null
     default:
       return null

@@ -8,7 +8,11 @@ import {
   deleteRecurrence,
   deleteRenewalRow,
   deleteSetting,
+  deleteCardChecklistItem,
   deleteSubtask,
+  findCardChecklistItem,
+  getSubtaskById,
+  updateCardChecklistItemDone,
   updateSubtask,
   deleteRelation,
   deleteTag,
@@ -91,12 +95,28 @@ function runUndoAction(action: McpUndoAction): void {
     case 'delete_renewal':
       deleteRenewalRow(action.id)
       break
-    case 'delete_subtask':
-      deleteSubtask(action.id)
+    case 'delete_subtask': {
+      if (getSubtaskById(action.id)) {
+        deleteSubtask(action.id)
+      } else if (action.itemId) {
+        deleteCardChecklistItem(action.itemId, action.id)
+      } else {
+        const match = findCardChecklistItem(action.id)
+        if (match) deleteCardChecklistItem(match.card.id, action.id)
+      }
       break
-    case 'set_subtask_done':
-      updateSubtask(action.id, { done: action.done })
+    }
+    case 'set_subtask_done': {
+      if (getSubtaskById(action.id)) {
+        updateSubtask(action.id, { done: action.done })
+      } else if (action.itemId) {
+        updateCardChecklistItemDone(action.itemId, action.id, action.done)
+      } else {
+        const match = findCardChecklistItem(action.id)
+        if (match) updateCardChecklistItemDone(match.card.id, action.id, action.done)
+      }
       break
+    }
     case 'board_ops':
       applyBoardUndo(action)
       break

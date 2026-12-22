@@ -13,6 +13,7 @@ import { prepareFocusStatements } from './focus'
 import { prepareClipboardStatements } from './clipboard'
 import { prepareActivityStatements } from './activity'
 import { prepareTombstoneStatements } from './tombstones'
+import { migrateCardSubtasksToChecklist } from './subtasks'
 
 export { closeDb, discardDb, getDb } from './connection'
 export { SCHEMA_VERSION } from './migrations'
@@ -35,7 +36,21 @@ export { applyBoardBaselineTx, applyRemoteMutationTx } from './remote'
 export { getAllTags, createTag, updateTag, deleteTag } from './tags'
 export { deleteSetting, getSetting, setSetting } from './settings'
 export { getRelations, createRelation, deleteRelation } from './relations'
-export { getSubtasks, getSubtaskById, insertSubtask, updateSubtask, deleteSubtask } from './subtasks'
+export {
+  getSubtasks,
+  getSubtaskById,
+  insertSubtask,
+  updateSubtask,
+  deleteSubtask,
+  readCardChecklist,
+  getItemSubtasks,
+  addCardChecklistItem,
+  findCardChecklistItem,
+  updateCardChecklistItemDone,
+  deleteCardChecklistItem,
+  migrateCardSubtasksToChecklist,
+  type CardChecklistEntry
+} from './subtasks'
 export {
   insertMcpActivity,
   getMcpActivity,
@@ -128,6 +143,7 @@ export function initDb(dataPath: string, { beforeMigrating }: OpenHooks = {}): D
   prepareTombstoneStatements(db)
 
   encryptLegacyPlaintextSecrets(db)
+  migrateCardSubtasksToChecklist(db)
 
   return db
 }

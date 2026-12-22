@@ -287,6 +287,30 @@ export default function CardDetailModal({ cardId, initialCard, columns, onClose,
   const savedMetaRef = useRef<Record<string, unknown>>({})
   const latestMetaRef = useRef<Record<string, unknown>>({})
 
+  const cardLoaded = card !== null
+  const incomingMetadata = initialCard?.id === cardId ? initialCard.metadata : undefined
+  useEffect(() => {
+    if (!cardLoaded || incomingMetadata === undefined) return
+    let parsed: Record<string, unknown> = {}
+    try {
+      const raw: unknown = JSON.parse(incomingMetadata || '{}')
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) parsed = raw as Record<string, unknown>
+    } catch {
+      return
+    }
+    const incomingChecklist = Array.isArray(parsed.checklist)
+      ? (parsed.checklist as Array<{ id: string; text: string; done: boolean }>)
+      : []
+    if (JSON.stringify(incomingChecklist) === JSON.stringify(savedMetaRef.current.checklist ?? [])) return
+    savedMetaRef.current = { ...savedMetaRef.current, checklist: incomingChecklist }
+    latestMetaRef.current = { ...latestMetaRef.current, checklist: incomingChecklist }
+    if (savedRef.current) {
+      savedRef.current = { ...savedRef.current, metadata: JSON.stringify(savedMetaRef.current) }
+    }
+    setChecklist(incomingChecklist)
+    setCard(prev => prev ? { ...prev, metadata: JSON.stringify(latestMetaRef.current) } : null)
+  }, [cardLoaded, incomingMetadata])
+
   /** writes something that already happened, drafts stay out */
   const updateMetadata = async (newMetaPatch: Record<string, unknown>) => {
     if (!card) return

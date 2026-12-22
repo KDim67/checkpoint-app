@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { closeDb, createItem, getDb, initDb } from '../src/main/db'
+import { closeDb, createItem, getDb, getItemById, getSubtasks, initDb, insertSubtask, migrateCardSubtasksToChecklist } from '../src/main/db'
 import { listMcpActivity, undoMcpActivity } from '../src/main/mcpActivity'
 import { buildMcpServer } from '../src/main/mcpServer'
 import { registerItemTools } from '../src/main/mcp/tools/items'
@@ -134,6 +134,107 @@ describe('consolidated items, views, subtasks, and error signaling', () => {
     )
     const items = queried.items as Array<{ subtasks?: Array<{ title: string; done: boolean }> }>
     expect(items[0].subtasks).toEqual([{ id: sub.id, title: 'Polish MCP', done: true }])
+  })
+
+  it('syncs card subtasks with metadata.checklist and supports undo and UI-created entries', async () => {
+    const card = createItem(getDb(), {
+      type: 'card',
+      context: 'work',
+      title: 'Kanban Checklist Card',
+      body: '',
+      status: 'open',
+      priority: 2,
+      position: 0,
+      due_at: null,
+      metadata: JSON.stringify({ checklist: [{ id: 'ui-1', text: 'UI item', done: false }] })
+    })
+
+    const added = parseJson(
+      await tools.manage_subtasks.handler({ action: 'add', id: card.id, title: 'MCP item' })
+    ).created as { id: string; title: string }
+
+    const readChecklist = (id: string) =>
+      (JSON.parse(getItemById(id)?.metadata ?? '{}') as { checklist: Array<{ id: string; text: string; done: boolean }> }).checklist
+
+    // Stored in metadata.checklist (what KanbanCard & CardDetailModal read), not orphaned in subtasks table
+    expect(getSubtasks(card.id)).toHaveLength(0)
+    expect(readChecklist(card.id)).toEqual([
+      { id: 'ui-1', text: 'UI item', done: false },
+      { id: added.id, text: 'MCP item', done: false }
+    ])
+
+    const listed = parseJson(await tools.manage_subtasks.handler({ action: 'list', id: card.id }))
+    expect(listed).toEqual({
+      progress: { done: 0, total: 2 },
+      subtasks: [
+        { id: 'ui-1', title: 'UI item', done: false },
+        { id: added.id, title: 'MCP item', done: false }
+      ]
+    })
+
+    // query_items(includeSubtasks: true) returns card checklist entries too
+    const queried = parseJson(
+      await tools.query_items.handler({ context: 'work', type: 'card', query: 'Checklist', includeSubtasks: true })
+    )
+    const items = queried.items as Array<{ subtasks?: Array<{ id: string; title: string; done: boolean }> }>
+    expect(items[0].subtasks).toEqual([
+      { id: 'ui-1', title: 'UI item', done: false },
+      { id: added.id, title: 'MCP item', done: false }
+    ])
+
+    // Toggle UI-created checklist item via MCP and undo
+    const toggleRes = await tools.manage_subtasks.handler({ action: 'set_done', id: 'ui-1', done: true })
+    expect(toggleRes.isError).toBeUndefined()
+    expect(readChecklist(card.id).find(c => c.id === 'ui-1')?.done).toBe(true)
+
+    const [toggleActivity, addActivity] = listMcpActivity(5)
+    expect(undoMcpActivity(toggleActivity.id)).toEqual({ ok: true })
+    expect(readChecklist(card.id).find(c => c.id === 'ui-1')?.done).toBe(false)
+
+    // Undo add removes the checklist item from card.metadata
+    expect(undoMcpActivity(addActivity.id)).toEqual({ ok: true })
+    expect(readChecklist(card.id)).toEqual([{ id: 'ui-1', text: 'UI item', done: false }])
+  })
+
+  it('migrates orphaned subtasks table rows on cards into metadata.checklist without touching tasks', () => {
+    const card = createItem(getDb(), {
+      type: 'card',
+      context: 'work',
+      title: 'Legacy Card',
+      body: '',
+      status: 'open',
+      priority: 1,
+      position: 0,
+      due_at: null,
+      metadata: JSON.stringify({ checklist: [{ id: 'dup', text: 'Already here', done: true }] })
+    })
+    const task = createItem(getDb(), {
+      type: 'task',
+      context: 'work',
+      title: 'Regular Task',
+      body: '',
+      status: 'open',
+      priority: 1,
+      position: 0,
+      due_at: null,
+      metadata: '{}'
+    })
+
+    insertSubtask({ id: 'dup', item_id: card.id, title: 'Duplicate', done: 0, position: 1000, created_at: 1 })
+    insertSubtask({ id: 'orphan-1', item_id: card.id, title: 'Orphaned Step', done: 1, position: 2000, created_at: 2 })
+    insertSubtask({ id: 'task-sub', item_id: task.id, title: 'Task Step', done: 0, position: 1000, created_at: 3 })
+
+    migrateCardSubtasksToChecklist(getDb())
+
+    expect(getSubtasks(card.id)).toHaveLength(0)
+    expect(getSubtasks(task.id)).toHaveLength(1)
+    const meta = JSON.parse(getItemById(card.id)?.metadata ?? '{}') as {
+      checklist: Array<{ id: string; text: string; done: boolean }>
+    }
+    expect(meta.checklist).toEqual([
+      { id: 'dup', text: 'Already here', done: true },
+      { id: 'orphan-1', text: 'Orphaned Step', done: true }
+    ])
   })
 })
 

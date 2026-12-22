@@ -196,6 +196,14 @@ export default function TaskDetailDrawer({ taskId, initialTask, columns, onClose
     return () => { active = false }
   }, [taskId, initialTask, activeWorkspace, setRelations, loadSubtasks, report])
 
+  useEffect(() => {
+    const onItemUpdated = () => {
+      void loadSubtasks(taskId)
+    }
+    window.addEventListener('item-updated', onItemUpdated)
+    return () => window.removeEventListener('item-updated', onItemUpdated)
+  }, [taskId, loadSubtasks])
+
   const handleTitleBlur = () => {
     if (!task || !title.trim() || title === task.title) return
     onUpdate(task.id, { title: title.trim() })
