@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useRef, useMemo } from 'react'
-import { DragEndEvent, DragOverEvent, DragStartEvent, rectIntersection, CollisionDetection } from '@dnd-kit/core'
+import { DragEndEvent, DragOverEvent, DragStartEvent, closestCenter, CollisionDetection } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import type { Item } from '../../../../shared/types'
 import { dropIndex, dropTargetAt, lastCardIn, positionForIndex, type CardBox, type ColumnBox } from '../../../../shared/cardDrop'
@@ -15,6 +15,11 @@ interface DropGeometry {
   /** whether a drop can pick a slot, or only land */
   columns: Map<string, boolean>
   cardColumn: Map<string, string>
+}
+
+export const columnCollisionDetection: CollisionDetection = args => {
+  const colContainers = args.droppableContainers.filter(c => String(c.id).startsWith('col::'))
+  return closestCenter({ ...args, droppableContainers: colContainers })
 }
 
 // shared empty array so memoized columns don't re-render on a fresh []
@@ -104,8 +109,8 @@ export function useBoardDrag(boardState: BoardState) {
 
   /** aims at the card you'd land above by midpoints, so gaps between cards don't fall through to the column end */
   const collisionDetection = useCallback<CollisionDetection>(args => {
-    // column drags hit the other columns by rectangle
-    if (String(args.active.id).startsWith('col::')) return rectIntersection(args)
+    // column drags only target outer col:: sortables, never inner droppables or cards
+    if (String(args.active.id).startsWith('col::')) return columnCollisionDetection(args)
 
     // the keyboard sensor moves a rect, its centre stands in for the pointer
     const point = args.pointerCoordinates ?? {

@@ -229,6 +229,7 @@ function ColumnBody({
       <div
         ref={nodeRef}
         id={`kanban-col-${id}`}
+        {...(!isReadOnly ? dragHandleProps : undefined)}
         style={{
           width: '48px',
           minWidth: '48px',
@@ -242,10 +243,18 @@ function ColumnBody({
           height: '100%',
           overflow: 'hidden',
           boxShadow: 'var(--shadow-sm)',
-          cursor: 'pointer'
+          cursor: 'pointer',
+          touchAction: !isReadOnly ? 'none' : undefined
         }}
         onClick={() => onToggleCollapse?.(id)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggleCollapse?.(id) } }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onToggleCollapse?.(id)
+          } else {
+            dragHandleProps?.onKeyDown?.(e)
+          }
+        }}
         tabIndex={0}
         role="button"
         aria-label={`Expand ${name} column`}
@@ -337,20 +346,35 @@ function ColumnBody({
         }}
       >
         <div
-          {...dragHandleProps}
+          {...(!isEditing && !isReadOnly ? dragHandleProps : undefined)}
           style={{
-            color: headerHover ? (isFullCol ? colTextColor : 'var(--color-balance)') : (isFullCol ? colTextColor + '80' : 'transparent'),
-            cursor: 'grab',
-            flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
-            transition: 'color 100ms ease'
+            gap: 'var(--space-2)',
+            flex: 1,
+            minWidth: 0,
+            cursor: !isEditing && !isReadOnly ? 'grab' : undefined,
+            touchAction: !isEditing && !isReadOnly ? 'none' : undefined
           }}
         >
-          <GripVertical size={14} />
-        </div>
+          {!isReadOnly && (
+            <div
+              style={{
+                color: headerHover
+                  ? (isFullCol ? colTextColor : 'var(--color-balance)')
+                  : (isFullCol ? colTextColor + '80' : 'var(--color-text-faint)'),
+                opacity: headerHover ? 1 : 0.45,
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                transition: 'color 100ms ease, opacity 100ms ease'
+              }}
+            >
+              <GripVertical size={14} />
+            </div>
+          )}
 
-        <div className="fill">
+          <div className="fill">
           {isEditing ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', padding: '2px 0' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
@@ -559,7 +583,7 @@ function ColumnBody({
           ) : (
             <div className="row">
               <h3
-                onDoubleClick={() => setIsEditing(true)}
+                onDoubleClick={() => { if (!isReadOnly) setIsEditing(true) }}
                 style={{
                   margin: 0,
                   fontSize: 'var(--text-2xs)',
@@ -570,7 +594,7 @@ function ColumnBody({
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
-                  cursor: 'pointer',
+                  cursor: isReadOnly ? 'default' : 'grab',
                   userSelect: 'none'
                 }}
                 // definition of done rides the tooltip instead of a second header row
@@ -598,6 +622,7 @@ function ColumnBody({
               </span>
             </div>
           )}
+        </div>
         </div>
 
         {/* visible on header hover */}
@@ -961,6 +986,11 @@ function AddCardFooter({ columnId, onAdd, accentColor, colTextColor, isFullCol }
 
 function areKanbanColumnPropsEqual(prev: KanbanColumnProps, next: KanbanColumnProps) {
   if (prev.isReadOnly !== next.isReadOnly) return false
+  if (
+    prev.dragHandleProps?.onPointerDown !== next.dragHandleProps?.onPointerDown ||
+    prev.dragHandleProps?.onKeyDown !== next.dragHandleProps?.onKeyDown ||
+    prev.dragHandleProps?.['aria-pressed'] !== next.dragHandleProps?.['aria-pressed']
+  ) return false
   // only the column under the pointer gets a slot
   if (prev.dropSlot !== next.dropSlot || prev.dropHeight !== next.dropHeight) return false
   if (prev.id !== next.id || prev.name !== next.name || prev.wipLimit !== next.wipLimit) return false

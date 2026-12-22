@@ -143,15 +143,17 @@ const SortableColumn = React.memo(function SortableColumn({
     transform,
     transition,
     isDragging
-  } = useSortable({ id: `col::${col.id}` })
+  } = useSortable({ id: `col::${col.id}`, disabled: isReadOnly })
 
   return (
     <div
       ref={setNodeRef}
       style={{
-        transform: CSS.Transform.toString(transform),
+        transform: CSS.Translate.toString(transform),
         transition,
-        opacity: isDragging ? 0.4 : 1,
+        position: 'relative',
+        zIndex: isDragging ? 20 : undefined,
+        opacity: isDragging ? 0.85 : 1,
         height: '100%',
         minHeight: 0,
         flexShrink: 0
@@ -173,7 +175,7 @@ const SortableColumn = React.memo(function SortableColumn({
         onCardUpdate={onCardUpdate}
         onClearColumn={onClearColumn}
         onArchiveColumn={onArchiveColumn}
-        dragHandleProps={{ ...attributes, ...listeners }}
+        dragHandleProps={isReadOnly ? undefined : { ...attributes, ...listeners }}
         isReadOnly={isReadOnly}
         collapsed={col.collapsed}
         onToggleCollapse={onToggleCollapse}
