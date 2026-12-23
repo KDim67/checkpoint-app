@@ -6,8 +6,9 @@ import { durationMsFor, type TimerPreset, type FocusSettings } from './pomodoroT
 import { saveFocusDuration, saveLongBreakInterval } from '../../lib/focusSettings'
 import { isTypingTarget } from '../../lib/shortcuts'
 import { useViewShortcuts } from '../../lib/useViewShortcuts'
-import { createItem, itemPage, updateItem } from '../../data/items'
+import { createItem, readItems, updateItem } from '../../data/items'
 import { createFocusSession, getFocusSessions } from '../../data/focus'
+import { isFocusEligible, isItemDueDatePassed, reconcileSelectedTasks } from './reconcileTasks'
 
 export interface SelectedTask {
   id: string
@@ -64,12 +65,14 @@ export function useFocusView() {
   const loadFocusData = useCallback(async () => {
     setLoading(true)
     try {
-      const cardsRes = await itemPage(activeWorkspace, 'card', 1, 100)
-      const tasksRes = await itemPage(activeWorkspace, 'task', 1, 100)
+      const [cards, tasks] = await Promise.all([
+        readItems(activeWorkspace, 'card'),
+        readItems(activeWorkspace, 'task')
+      ])
 
-      const merged = [...cardsRes.items, ...tasksRes.items].filter(
-        item => item.status !== 'done'
-      )
+      const now = Date.now()
+      const allLive = [...cards, ...tasks]
+      const merged = allLive.filter(item => isFocusEligible(item, now))
       setDbItems(merged)
 
       const sessions = await getFocusSessions(activeWorkspace)
@@ -77,6 +80,13 @@ export function useFocusView() {
 
       // a preselected task starts the timer right away
       const store = useAppStore.getState()
+      const nextSelected = reconcileSelectedTasks(store.focusSelectedTasks, allLive, {
+        dropDone: store.focusStep === 'setup',
+        now
+      })
+      if (nextSelected !== store.focusSelectedTasks) {
+        focusSetSelectedTasks(nextSelected)
+      }
       const preselectedId = store.preselectedTaskId
       const preselectedMins = store.preselectedFocusMinutes
       if (preselectedId) {
@@ -119,6 +129,27 @@ export function useFocusView() {
       window.removeEventListener('kanban-refresh', refresh)
     }
   }, [loadFocusData])
+
+  // prune items whose due date passes while Focus stays open
+  useEffect(() => {
+    const prune = (): void => {
+      const now = Date.now()
+      setDbItems(prev => {
+        const next = prev.filter(item => isFocusEligible(item, now))
+        return next.length === prev.length ? prev : next
+      })
+      const { focusSelectedTasks, focusStep, focusSetSelectedTasks: setSelected } = useAppStore.getState()
+      if (focusSelectedTasks.length === 0) return
+      const nextSelected = focusSelectedTasks.filter(item =>
+        focusStep === 'setup'
+          ? isFocusEligible(item, now)
+          : item.status !== 'archived' && (item.status === 'done' || !isItemDueDatePassed(item, now))
+      )
+      if (nextSelected.length !== focusSelectedTasks.length) setSelected(nextSelected)
+    }
+    const timer = setInterval(prune, 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   // build the retro checklist from the session's tasks when the engine moves to retro
   useEffect(() => {

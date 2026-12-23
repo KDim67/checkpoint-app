@@ -544,10 +544,16 @@ const api = {
   calendar: {
     entries: (query: CalendarQuery): Promise<CalendarResult<CalendarAnswer>> =>
       ipcRenderer.invoke(IpcChannels.CALENDAR_ENTRIES, query),
-    move: (itemId: string, due: number): Promise<CalendarResult<{ item: Item; previous: number | null }>> =>
-      ipcRenderer.invoke(IpcChannels.CALENDAR_MOVE, itemId, due),
-    quickAdd: (input: QuickAddInput): Promise<CalendarResult<Item>> =>
-      ipcRenderer.invoke(IpcChannels.CALENDAR_QUICK_ADD, input),
+    move: async (itemId: string, due: number): Promise<CalendarResult<{ item: Item; previous: number | null }>> => {
+      const res: CalendarResult<{ item: Item; previous: number | null }> = await ipcRenderer.invoke(IpcChannels.CALENDAR_MOVE, itemId, due)
+      if (res?.ok) window.dispatchEvent(new CustomEvent('item-updated'))
+      return res
+    },
+    quickAdd: async (input: QuickAddInput): Promise<CalendarResult<Item>> => {
+      const res: CalendarResult<Item> = await ipcRenderer.invoke(IpcChannels.CALENDAR_QUICK_ADD, input)
+      if (res?.ok) window.dispatchEvent(new CustomEvent('item-updated'))
+      return res
+    },
     subscriptions: (): Promise<CalendarResult<CalendarSubscription[]>> =>
       ipcRenderer.invoke(IpcChannels.CALENDAR_SUBSCRIPTIONS),
     subscribe: (input: SubscriptionInput): Promise<CalendarResult<{ subscription: CalendarSubscription; events: number }>> =>

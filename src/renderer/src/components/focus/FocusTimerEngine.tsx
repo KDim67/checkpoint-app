@@ -42,7 +42,7 @@ export default function FocusTimerEngine(): null {
   // drop deleted cards from the session, ticking a dead id threw; lives here since FocusView is unmounted then
   useEffect(() => {
     const reconcile = async (): Promise<void> => {
-      const { focusSelectedTasks, activeWorkspace, focusSetSelectedTasks } = useAppStore.getState()
+      const { focusSelectedTasks, focusStep, activeWorkspace, focusSetSelectedTasks } = useAppStore.getState()
       if (focusSelectedTasks.length === 0) return
       try {
         const [cards, tasks] = await Promise.all([
@@ -50,7 +50,7 @@ export default function FocusTimerEngine(): null {
           readItems(activeWorkspace, 'task')
         ])
         const live = [...cards, ...tasks]
-        const next = reconcileSelectedTasks(focusSelectedTasks, live)
+        const next = reconcileSelectedTasks(focusSelectedTasks, live, { dropDone: focusStep === 'setup' })
         // same reference when nothing changed, so usually no render
         if (next !== focusSelectedTasks) focusSetSelectedTasks(next)
       } catch (err) {
